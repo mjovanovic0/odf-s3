@@ -46,8 +46,8 @@ extension View {
     /// The pattern behind everything in a window. Panels in it find their part of the pattern through the size.
     func feltWindow() -> some View { modifier(FeltWindow()) }
 
-    // Every sheet, also one from a file shared with the app, gets the look of the Lab. A sheet does not take
-    // the button style of its window. These replace the functions of SwiftUI that have no `onDismiss`.
+    // Every sheet gets the look of the windows. A sheet does not take the button style of its window.
+    // These replace the functions of SwiftUI that have no `onDismiss`.
     func sheet<Content: View>(isPresented: Binding<Bool>, @ViewBuilder content: @escaping () -> Content) -> some View {
         sheet(isPresented: isPresented, onDismiss: nil) { content().sheetLook() }
     }

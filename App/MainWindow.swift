@@ -17,15 +17,22 @@ struct MainWindow: View {
             } detail: {
                 BrowserView(browser: browser)
                     .inspector(isPresented: $browser.showsInspector) {
-                        InspectorView(browser: browser).inspectorColumnWidth(min: 220, ideal: 280, max: 480)
+                        InspectorView(browser: browser).patternFly().frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .glassCard().padding(.trailing, 12).padding(.leading, 6).padding(.top, 4).padding(.bottom, 12)
+                            .background(Felt())
+                            .inspectorColumnWidth(min: 220, ideal: 280, max: 480)
                     }
             }
             if browser.showsLog {
-                Divider()
-                RequestLogView().frame(height: 200)
+                RequestLogView().patternFly().glassCard().padding([.horizontal, .bottom], 12).frame(height: 212).background(Felt())
             }
         }
-        .frame(minWidth: 720, minHeight: 420)
+        .frame(minWidth: 760, minHeight: 440)
+        .feltWindow()
+        .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
+        .background(DividerHider())
+        // Without the button style, which would draw a second outline in the glass of the toolbar.
+        .font(.body).tint(Color(nsColor: PF.brand))
         .focusedSceneValue(\.browser, browser)
         .sheet(item: $browser.sheet) { sheet in
             switch sheet {
@@ -72,11 +79,23 @@ struct Sidebar: View {
     let browser: BrowserModel
 
     var body: some View {
+        VStack(spacing: 0) {
+            list.padding(.top, 10)
+            Divider()
+            addMenu
+        }
+        .glassCard()
+        .padding(.leading, 12).padding(.trailing, 6).padding(.top, 4).padding(.bottom, 12)
+        .background(Felt())
+    }
+
+    private var list: some View {
         List(selection: Binding(get: { browser.connectionID }, set: { if let id = $0, id != browser.connectionID { browser.open(id) } })) {
             ForEach(app.groups, id: \.name) { group in
-                Section(group.name) {
+                Section {
                     ForEach(group.connections) { connection in
-                        HStack {
+                        HStack(spacing: 8) {
+                            ResourceBadge(isBucket: connection.bucket != nil, size: 9)
                             Text(connection.name).lineLimit(1).truncationMode(.middle)
                             Spacer(minLength: 0)
                             if app.usesAcceptedCertificate(connection) {
@@ -96,24 +115,25 @@ struct Sidebar: View {
                             }
                         }
                     }
-                }
+                } header: { Text(group.name).font(.custom("RedHatText-SemiBold", size: 11.5)).foregroundStyle(Color(nsColor: PF.subtle)) }
             }
         }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            HStack {
-                Menu {
-                    Button("Add OpenShift cluster") { browser.sheet = .addCluster }
-                    Button("New S3 connection") { browser.sheet = .newConnection }
-                    Divider()
-                    Button("Manage connections") { edit(browser.connectionID) }
-                } label: { Label("Add", systemImage: "plus").labelStyle(.iconOnly) }
-                    .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-                    .help("Add a connection")
-                Spacer()
-            }
-            .padding(12)
-            .background(.bar)
+        .scrollContentBackground(.hidden)
+    }
+
+    private var addMenu: some View {
+        HStack {
+            Menu {
+                Button("Add OpenShift cluster") { browser.sheet = .addCluster }
+                Button("New S3 connection") { browser.sheet = .newConnection }
+                Divider()
+                Button("Manage connections") { edit(browser.connectionID) }
+            } label: { Label("Add", systemImage: "plus").labelStyle(.iconOnly) }
+                .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                .help("Add a connection")
+            Spacer()
         }
+        .padding(12)
     }
 
     private func edit(_ id: S3Connection.ID?) {
@@ -131,8 +151,8 @@ struct BrowserView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if browser.connection != nil {
-                Breadcrumbs(browser: browser)
+            if let connection = browser.connection {
+                PageHeader(browser: browser, connection: connection)
                 Divider()
             }
             content.frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -144,26 +164,16 @@ struct BrowserView: View {
                 } isTargeted: { browser.isDropTarget = $0 }
             TransferList(browser: browser)
         }
+        .patternFly()
+        .glassCard()
+        .padding(.leading, 6).padding(.trailing, browser.showsInspector ? 6 : 12).padding(.bottom, 12).padding(.top, 4)
+        .background(Felt())
         .navigationTitle(browser.connection?.name ?? "ODF S3")
         .navigationSubtitle(browser.connection?.cluster.map { "on \($0)" } ?? "")
         .searchable(text: $browser.filter, placement: .toolbar, prompt: browser.bucket == nil ? "Filter" : "Filter by prefix")
+        .toolbar(removing: .title)
         .toolbar {
-            ToolbarItem {
-                Menu("View", systemImage: browser.style.symbol) {
-                    Picker("View", selection: $browser.style) {
-                        ForEach(ViewStyle.allCases) { Label($0.title, systemImage: $0.symbol).tag($0) }
-                    }
-                    .pickerStyle(.inline).labelsHidden()
-                }
-                .accessibilityValue(browser.style.title).help("Choose how to show the objects")
-            }
             ToolbarItemGroup {
-                Button("Upload", systemImage: "arrow.up.to.line") { browser.chooseUpload() }
-                    .disabled(browser.bucket == nil)
-                    .help("Upload files and folders to the open folder")
-                Button("Download", systemImage: "arrow.down.to.line") { browser.download() }
-                    .disabled(!browser.hasChosenRows)
-                    .help("Download the selected objects and folders")
                 Toggle("Inspector", systemImage: "sidebar.right", isOn: $browser.showsInspector).help("Show or hide the inspector")
                 Toggle("Request log", systemImage: "rectangle.bottomthird.inset.filled", isOn: $browser.showsLog).help("Show or hide the request log")
             }
@@ -182,7 +192,7 @@ struct BrowserView: View {
         } else if let problem = app.storeProblem {
             StateView(title: "Cannot read the saved connections", text: problem) { EmptyView() }
         } else if app.connections.isEmpty {
-            StateView(title: "Connect to your first S3 server", text: "Use a kubeconfig to find the buckets on an OpenShift cluster, or enter the details of any S3 server.") {
+            StateView(title: "Connect to your first S3 server", text: "Use a kubeconfig to find the buckets on an OpenShift cluster, or enter the details of any S3 server.", symbol: "externaldrive.connected.to.line.below") {
                 Button("Add OpenShift cluster") { browser.sheet = .addCluster }.keyboardShortcut(.defaultAction)
                 Button("New S3 connection") { browser.sheet = .newConnection }
             }
@@ -218,13 +228,10 @@ struct BrowserView: View {
     private func list(_ connection: S3Connection) -> some View {
         VStack(spacing: 0) {
             if browser.columns[0].showsOnlyOpenedBuckets {
-                HStack {
-                    Label("These keys cannot list buckets. The list shows the buckets that you opened by name.", systemImage: "info.circle").foregroundStyle(.secondary)
-                    Spacer()
+                PFAlert(status: .info, text: "These keys cannot list buckets. The list shows the buckets that you opened by name.") {
                     Button("Open bucket by name") { browser.sheet = .openBucket }
                 }
-                .padding(.horizontal, 20).padding(.vertical, 8)
-                Divider()
+                .padding(.horizontal, 20).padding(.vertical, 10)
             }
             switch browser.style {
             case .icons: ObjectGrid(browser: browser, listing: browser.listing)
@@ -262,13 +269,13 @@ struct BrowserView: View {
     @ViewBuilder private func empty(_ connection: S3Connection) -> some View {
         if !browser.filter.isEmpty {
             if browser.bucket == nil {
-                StateView(title: "No bucket name contains “\(browser.filter)”", text: "If the keys cannot list it, you can open it by name.") {
+                StateView(title: "No bucket name contains “\(browser.filter)”", text: "If the keys cannot list it, you can open it by name.", symbol: "magnifyingglass") {
                     Button("Clear filter") { browser.filter = "" }
                     Button("Open bucket by name") { browser.sheet = .openBucket }
                 }
             } else {
                 StateView(title: "No keys start with \(browser.prefix + browser.filter)",
-                          text: "It is possible that the bucket has objects with other prefixes. Uppercase and lowercase letters are different.") {
+                          text: "It is possible that the bucket has objects with other prefixes. Uppercase and lowercase letters are different.", symbol: "magnifyingglass") {
                     Button("Clear prefix") { browser.filter = "" }
                 }
             }
@@ -277,12 +284,12 @@ struct BrowserView: View {
                 Button("Open bucket by name") { browser.sheet = .openBucket }
             }
         } else if browser.prefix.isEmpty {
-            StateView(title: "This bucket is empty", text: "The server answered, and there are no objects in it.") {
-                Button("Upload files") { browser.chooseUpload() }
+            StateView(title: "This bucket is empty", text: "The server answered, and there are no objects in it.", symbol: "cube.transparent") {
+                Button("Upload files") { browser.chooseUpload() }.buttonStyle(PFButtonStyle(isPrimary: true))
                 reload
             }
         } else {
-            StateView(title: "This folder is empty", text: "No objects are stored under \(browser.prefix).") { reload }
+            StateView(title: "This folder is empty", text: "No objects are stored under \(browser.prefix).", symbol: "folder") { reload }
         }
     }
 
@@ -304,6 +311,41 @@ struct BrowserView: View {
     }
 }
 
+/// Path, name and actions, as at the top of a page in the OpenShift console.
+struct PageHeader: View {
+    @Bindable var browser: BrowserModel
+    let connection: S3Connection
+
+    private var title: String {
+        guard let bucket = browser.bucket else { return connection.name }
+        return browser.prefix.split(separator: "/").last.map(String.init) ?? bucket
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Breadcrumbs(browser: browser)
+            HStack(spacing: 10) {
+                if browser.prefix.isEmpty { ResourceBadge(isBucket: browser.bucket != nil, size: 13) } else { Image(systemName: "folder.fill").foregroundStyle(Color(nsColor: PF.icon)).accessibilityHidden(true) }
+                Text(title).font(.custom("RedHatDisplay-SemiBold", size: 22)).lineLimit(1).truncationMode(.middle).textSelection(.enabled).accessibilityAddTraits(.isHeader).layoutPriority(1)
+                // The whole server name, or nothing when there is no room.
+                ViewThatFits(in: .horizontal) {
+                    PFLabel(text: connection.host, symbol: connection.usesTLS ? "lock.fill" : "lock.open", color: Color(nsColor: connection.usesTLS ? PF.success : PF.warning)).fixedSize()
+                    Color.clear.frame(width: 0, height: 1)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                Picker("View", selection: $browser.style) {
+                    ForEach(ViewStyle.allCases) { Image(systemName: $0.symbol).accessibilityLabel($0.title).tag($0) }
+                }
+                .pickerStyle(.segmented).labelsHidden().fixedSize().help("Choose how to show the objects")
+                Button("Download") { browser.download() }.disabled(!browser.hasChosenRows).help("Download the selected objects and folders").fixedSize()
+                Button("Upload") { browser.chooseUpload() }.buttonStyle(PFButtonStyle(isPrimary: true)).disabled(browser.bucket == nil)
+                    .help("Upload files and folders to the open folder").fixedSize()
+            }
+        }
+        .padding(.horizontal, 20).padding(.vertical, 14)
+    }
+}
+
 struct Breadcrumbs: View {
     let browser: BrowserModel
 
@@ -322,20 +364,20 @@ struct Breadcrumbs: View {
 
     var body: some View {
         ScrollView(.horizontal) {
-            HStack(spacing: 6) {
+            HStack(spacing: 7) {
+                Text(browser.connection?.cluster ?? "Other").foregroundStyle(.secondary)
                 ForEach(Array(parts.enumerated()), id: \.offset) { index, part in
-                    if index > 0 { Text("/").foregroundStyle(.secondary).accessibilityHidden(true) }
-                    if index == parts.count - 1 {
-                        Text(part.name).fontWeight(.medium)
-                    } else {
-                        Button(part.name) { browser.go(to: part.bucket, prefix: part.prefix) }.buttonStyle(.link)
+                    Image(systemName: "chevron.right").font(.system(size: 8, weight: .semibold)).foregroundStyle(Color(nsColor: PF.icon)).accessibilityHidden(true)
+                    if index == parts.count - 1 { Text(part.name) } else {
+                        Button { browser.go(to: part.bucket, prefix: part.prefix) } label: { Text(part.name).foregroundStyle(Color(nsColor: PF.link)) }.buttonStyle(.plain).pointerStyle(.link)
                     }
                 }
             }
-            .padding(.horizontal, 20).padding(.vertical, 9)
+            .font(.callout)
         }
         .scrollIndicators(.never)
         .defaultScrollAnchor(.trailing, for: .sizeChanges)
+        .fixedSize(horizontal: false, vertical: true)
         .accessibilityLabel("Path")
     }
 }

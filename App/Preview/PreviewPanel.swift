@@ -44,12 +44,14 @@ final class PreviewPanel: NSObject, NSWindowDelegate {
 
     private func makePanel() -> NSPanel {
         let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 760, height: 560),
-                            styleMask: [.titled, .closable, .resizable, .miniaturizable], backing: .buffered, defer: true)
+                            styleMask: [.titled, .closable, .resizable, .miniaturizable, .fullSizeContentView], backing: .buffered, defer: true)
         panel.isReleasedWhenClosed = false
+        panel.titlebarAppearsTransparent = true
         panel.hidesOnDeactivate = false
         panel.minSize = NSSize(width: 420, height: 280)
         panel.delegate = self
-        panel.contentView = NSHostingView(rootView: PreviewView(model: model) { [weak self] in self?.download() })
+        panel.contentView = NSHostingView(rootView: PreviewView(model: model) { [weak self] in self?.download() }
+            .patternFly().glassCard().padding([.horizontal, .bottom], 12).padding(.top, 4).feltWindow())
         monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             MainActor.assumeIsolated { self?.handle(event) == true } ? nil : event
         }

@@ -121,25 +121,31 @@ extension Explanation {
     }
 }
 
-/// The layout every error and empty screen shares.
+/// The layout every error and empty screen shares: PatternFly's empty state.
 struct StateView<Extra: View, Buttons: View>: View {
     var title: String
     var text: String
     var detail: String?
+    var symbol: String?
+    var status: PFStatus?
     @ViewBuilder var extra: Extra
     @ViewBuilder var buttons: Buttons
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
-                Text(title).font(.title2.weight(.semibold)).accessibilityAddTraits(.isHeader)
-                Text(text).foregroundStyle(.secondary).lineSpacing(2)
-                if let detail { DetailBox { Text(detail).monospaced() } }
-                extra
-                HStack { buttons }.padding(.top, 4)
+            VStack(spacing: 14) {
+                if let symbol = status?.symbol ?? symbol {
+                    Image(systemName: symbol).font(.system(size: 40)).foregroundStyle(status?.color ?? Color(nsColor: PF.icon)).padding(.bottom, 4).accessibilityHidden(true)
+                }
+                Text(title).font(.title2).accessibilityAddTraits(.isHeader)
+                Text(text).foregroundStyle(.secondary).lineSpacing(3)
+                if let detail { DetailBox { Text(detail).font(.custom("RedHatMono-Regular", size: 12.5)) }.multilineTextAlignment(.leading) }
+                extra.multilineTextAlignment(.leading)
+                HStack(spacing: 10) { buttons }.padding(.top, 6)
             }
+            .multilineTextAlignment(.center)
             .textSelection(.enabled)
-            .frame(maxWidth: 520, alignment: .leading)
+            .frame(maxWidth: 540)
             .padding(36)
             .frame(maxWidth: .infinity)
         }
@@ -149,8 +155,8 @@ struct StateView<Extra: View, Buttons: View>: View {
 }
 
 extension StateView where Extra == EmptyView {
-    init(title: String, text: String, detail: String? = nil, @ViewBuilder buttons: () -> Buttons) {
-        self.init(title: title, text: text, detail: detail, extra: { EmptyView() }, buttons: buttons)
+    init(title: String, text: String, detail: String? = nil, symbol: String? = nil, status: PFStatus? = nil, @ViewBuilder buttons: () -> Buttons) {
+        self.init(title: title, text: text, detail: detail, symbol: symbol, status: status, extra: { EmptyView() }, buttons: buttons)
     }
 }
 
@@ -158,7 +164,8 @@ struct DetailBox<Content: View>: View {
     @ViewBuilder var content: Content
     var body: some View {
         content.font(.callout).frame(maxWidth: .infinity, alignment: .leading).padding(12)
-            .background(.quaternary.opacity(0.5), in: .rect(cornerRadius: 8))
+            .background(Color(nsColor: PF.page), in: .rect(cornerRadius: PF.smallRadius))
+            .overlay { RoundedRectangle(cornerRadius: PF.smallRadius).strokeBorder(Color(nsColor: PF.border), lineWidth: 1) }
     }
 }
 
@@ -172,7 +179,7 @@ struct ErrorView: View {
     }
 
     var body: some View {
-        StateView(title: explanation.title, text: explanation.text, detail: explanation.detail) {
+        StateView(title: explanation.title, text: explanation.text, detail: explanation.detail, status: .danger) {
             ForEach(Array(explanation.actions.enumerated()), id: \.offset) { index, action in
                 let button = Button(label(action)) {
                     if action == .copyDetails { Clipboard.copy(explanation.report ?? explanation.title) } else { perform(action) }
@@ -212,7 +219,7 @@ struct CertificateView: View {
     private var problem: CertificateProblem { isReviewing ? original.reviewed : original }
 
     var body: some View {
-        StateView(title: title, text: text) {
+        StateView(title: title, text: text, status: .warning) {
             DetailBox {
                 Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 20, verticalSpacing: 8) {
                     line("Issued by", problem.certificate.issuer + (problem.certificate.isSelfSigned ? " (self-signed)" : ""),
@@ -299,13 +306,13 @@ struct LoadingView: View {
             ForEach([0.38, 0.52, 0.3, 0.46, 0.41], id: \.self) { width in
                 GeometryReader { space in
                     HStack {
-                        RoundedRectangle(cornerRadius: 4).fill(.quaternary).frame(width: space.size.width * width, height: 10)
+                        RoundedRectangle(cornerRadius: 4).fill(Color(nsColor: PF.hover)).frame(width: space.size.width * width, height: 10)
                         Spacer()
-                        RoundedRectangle(cornerRadius: 4).fill(.quaternary).frame(width: 110, height: 10)
+                        RoundedRectangle(cornerRadius: 4).fill(Color(nsColor: PF.hover)).frame(width: 110, height: 10)
                     }
                     .frame(maxHeight: .infinity)
                 }
-                .frame(height: 30)
+                .frame(height: 38)
                 Divider()
             }
             Spacer()

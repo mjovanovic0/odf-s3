@@ -106,8 +106,9 @@ A read-only check of a real cluster with ODF 4.22 supports this design.
 The window opens with only two parts: the sidebar and the object list. The inspector and request log are hidden until the user opens them, and all configuration is in Settings.
 
 - **Sidebar.** Connections grouped by cluster, with manual ones under Other. A **+** button at the bottom adds an OpenShift cluster or an S3 connection.
-- **Toolbar.** View, filter, Upload, Download, and buttons for the inspector and request log.
-- **View.** Icons, List, Columns and Gallery, as in Finder, from the toolbar, the View menu or Cmd+1 to Cmd+4. The app remembers the choice. Columns opens each folder beside the one before it and shows the details of a selected object last. Gallery shows a large preview above a strip of objects. Icons show the file type, not the contents, because a thumbnail would mean downloading every object in view.
+- **Top of the page.** The path, then the name of the open bucket or folder with its server, and beside it View, Download and Upload.
+- **Toolbar.** Filter, and buttons for the inspector and request log.
+- **View.** Icons, List, Columns and Gallery, as in Finder, from the top of the page, the View menu or Cmd+1 to Cmd+4. The app remembers the choice. Columns opens each folder beside the one before it and shows the details of a selected object last. Gallery shows a large preview above a strip of objects. Icons show the file type, not the contents, because a thumbnail would mean downloading every object in view.
 - **Right-click menu.** Preview, Download, Copy key, Copy S3 URI, Edit tags and Delete.
 - **Object list.** Folders come from key prefixes. Pages load as the user scrolls, so a bucket with millions of keys opens as fast as a small one.
 - **Inspector.** Metadata, size, ETag, storage class and a small preview.

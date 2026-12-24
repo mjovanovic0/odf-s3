@@ -7,12 +7,16 @@ struct SettingsView: View {
     var body: some View {
         @Bindable var app = app
         TabView(selection: $app.settingsTab) {
-            Tab("General", systemImage: "switch.2", value: AppModel.SettingsTab.general) { GeneralSettings() }
-            Tab("Connections", systemImage: "link", value: AppModel.SettingsTab.connections) { ConnectionSettings() }
-            Tab("Clusters", systemImage: "cube", value: AppModel.SettingsTab.clusters) { ClusterSettings() }
-            Tab("Finder", systemImage: "folder", value: AppModel.SettingsTab.finder) { FinderSettings() }
+            Tab("General", systemImage: "switch.2", value: AppModel.SettingsTab.general) { GeneralSettings().patternFly().glassCard().padding(16).background(Felt()) }
+            Tab("Connections", systemImage: "link", value: AppModel.SettingsTab.connections) { ConnectionSettings().patternFly().background(Felt()) }
+            Tab("Clusters", systemImage: "cube", value: AppModel.SettingsTab.clusters) { ClusterSettings().patternFly().background(Felt()) }
+            Tab("Finder", systemImage: "folder", value: AppModel.SettingsTab.finder) { FinderSettings().patternFly().glassCard().padding(16).background(Felt()) }
         }
-        .frame(width: 700, height: 460)
+        .scrollContentBackground(.hidden)
+        .frame(width: 780, height: 520)
+        .feltWindow()
+        .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
+        .font(.body).tint(Color(nsColor: PF.brand))
     }
 }
 
@@ -49,12 +53,15 @@ struct ConnectionSettings: View {
 
     var body: some View {
         @Bindable var app = app
-        HStack(spacing: 0) {
+        HStack(spacing: 12) {
             VStack(spacing: 0) {
                 List(app.connections, selection: $app.editedConnection) { connection in
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(connection.name).lineLimit(1)
-                        Text(connection.cluster ?? "Added by hand").font(.callout).foregroundStyle(.secondary)
+                    HStack(spacing: 8) {
+                        ResourceBadge(isBucket: connection.bucket != nil, size: 9)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(connection.name).lineLimit(1).truncationMode(.middle)
+                            Text(connection.cluster ?? "Added by hand").font(.callout).foregroundStyle(.secondary)
+                        }
                     }
                 }
                 Divider()
@@ -65,15 +72,15 @@ struct ConnectionSettings: View {
                 }
                 .labelStyle(.iconOnly).buttonStyle(.borderless).padding(10)
             }
-            .frame(width: 200)
-            Divider()
+            .frame(width: 220).glassCard()
             if let selected {
-                ConnectionEditor(connection: selected).id(selected.id)
+                ConnectionEditor(connection: selected).id(selected.id).glassCard()
             } else {
                 Text(app.connections.isEmpty ? "No connections yet" : "Choose a connection").foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity).glassCard()
             }
         }
+        .padding(16)
         .onAppear { if selected == nil { app.editedConnection = app.connections.first?.id } }
         .sheet(isPresented: $isAdding) { ConnectionSheet { app.editedConnection = $0 } }
         .confirmationDialog("Remove \(selected?.name ?? "")?", isPresented: $isRemoving, presenting: selected) { connection in
@@ -129,7 +136,7 @@ private struct ConnectionEditor: View {
                 Spacer()
                 Button("Test connection", action: runTest).disabled(changed == nil || test.isRunning)
                 Button("Save") { attempt { if let changed { try app.save(changed) } } }
-                    .keyboardShortcut("s").disabled(changed == nil || changed == connection)
+                    .buttonStyle(PFButtonStyle(isPrimary: true)).keyboardShortcut("s").disabled(changed == nil || changed == connection)
             }
             .padding(12)
         }

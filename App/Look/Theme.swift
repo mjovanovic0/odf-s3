@@ -41,8 +41,7 @@ enum PF {
     }
 }
 
-// The Lab shares many files with the app. These replace what the same names mean in SwiftUI, in the Lab only,
-// so that the shared files need no change.
+// These replace what the same names mean in SwiftUI, so every view gets the fonts and colours without asking for them.
 extension Font {
     static var body: Font { .custom("RedHatText-Regular", size: 13.5) }
     static var callout: Font { .custom("RedHatText-Regular", size: 12.5) }

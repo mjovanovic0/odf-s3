@@ -13,7 +13,7 @@ struct ClusterSettings: View {
 
     var body: some View {
         @Bindable var app = app
-        HStack(spacing: 0) {
+        HStack(spacing: 12) {
             VStack(spacing: 0) {
                 List(app.clusters, selection: $app.editedCluster) { cluster in
                     let count = app.connections(of: cluster).count
@@ -30,14 +30,14 @@ struct ClusterSettings: View {
                 }
                 .labelStyle(.iconOnly).buttonStyle(.borderless).padding(10)
             }
-            .frame(width: 200)
-            Divider()
+            .frame(width: 220).glassCard()
             if let selected {
-                ClusterEditor(cluster: selected).id(selected.id)
+                ClusterEditor(cluster: selected).id(selected.id).glassCard()
             } else {
-                Text(app.clusters.isEmpty ? "No clusters yet" : "Choose a cluster").foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
+                Text(app.clusters.isEmpty ? "No clusters yet" : "Choose a cluster").foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity).glassCard()
             }
         }
+        .padding(16)
         .onAppear(perform: selectFirst)
         .onChange(of: app.clusters.map(\.id)) { selectFirst() }
         .sheet(isPresented: $isAdding) {

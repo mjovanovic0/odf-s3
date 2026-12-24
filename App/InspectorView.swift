@@ -44,7 +44,7 @@ struct InspectorView: View {
     private func details(_ location: ObjectLocation, _ listed: S3Object) -> some View {
         let object = model.object ?? listed, isKnown = model.object != nil
         return VStack(alignment: .leading, spacing: 14) {
-            Text(location.name).font(.headline).textSelection(.enabled)
+            Text(location.name).font(.title3).textSelection(.enabled)
             Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 12, verticalSpacing: 8) {
                 line("Type", isKnown ? object.contentType ?? "Not reported" : "")
                 line("Size", "\(object.size.formatted()) \(object.size == 1 ? "byte" : "bytes")")
@@ -65,8 +65,8 @@ struct InspectorView: View {
             case nil: ProgressView().controlSize(.small)
             case .success(let tags) where tags.isEmpty: Text("No tags").font(.callout).foregroundStyle(.secondary)
             case .success(let tags):
-                Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 12, verticalSpacing: 8) {
-                    ForEach(tags.sorted { $0.key < $1.key }, id: \.key) { line($0.key, $0.value) }
+                VStack(alignment: .leading, spacing: 5) {
+                    ForEach(tags.sorted { $0.key < $1.key }, id: \.key) { PFLabel(text: $0.value.isEmpty ? $0.key : "\($0.key) = \($0.value)", color: Color(nsColor: PF.brand)).textSelection(.enabled) }
                 }
             case .failure(let error): Text(Explanation.reason(error, connection: location.connection)).font(.callout).foregroundStyle(.secondary)
             }
@@ -129,7 +129,7 @@ private struct CodeLabel: NSViewRepresentable {
 
     func makeNSView(context: Context) -> NSTextField {
         let label = NSTextField(wrappingLabelWithString: text)
-        label.font = .monospacedSystemFont(ofSize: NSFont.systemFontSize - 1, weight: .regular)
+        label.font = PF.font(.mono, 12)
         label.lineBreakMode = .byCharWrapping
         label.isSelectable = true
         return label

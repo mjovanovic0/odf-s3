@@ -7,6 +7,9 @@ struct ObjectTable: NSViewRepresentable {
     let listing: Listing
     var isColumn = false
 
+    /// Lines the names up with the title of the page.
+    static let margin = 12.0
+
     func makeCoordinator() -> Coordinator { Coordinator(browser, listing, isColumn: isColumn) }
 
     func makeNSView(context: Context) -> NSScrollView {
@@ -17,11 +20,16 @@ struct ObjectTable: NSViewRepresentable {
             column.width = width
             column.minWidth = minimum
             column.resizingMask = id == "name" ? [.autoresizingMask, .userResizingMask] : .userResizingMask
-            if id == "size" { column.headerCell.alignment = .right }
+            let place = NSMutableParagraphStyle()
+            if id == "name", !isColumn { place.firstLineHeadIndent = Self.margin }
+            place.alignment = id == "size" ? .right : .left
+            column.headerCell.attributedStringValue = NSAttributedString(string: title, attributes: [.font: PF.font(.semibold, 12.5), .foregroundColor: PF.text, .paragraphStyle: place])
             table.addTableColumn(column)
         }
-        table.style = .inset
-        table.rowHeight = 26
+        table.style = isColumn ? .inset : .fullWidth
+        table.rowHeight = isColumn ? 30 : 38
+        table.backgroundColor = .clear
+        table.gridColor = PF.border
         table.allowsMultipleSelection = true
         table.columnAutoresizingStyle = .firstColumnOnlyAutoresizingStyle
         table.usesAlternatingRowBackgroundColors = false
@@ -107,6 +115,8 @@ struct ObjectTable: NSViewRepresentable {
 
         func numberOfRows(in tableView: NSTableView) -> Int { rows.count }
 
+        func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? { RowView() }
+
         func tableView(_ tableView: NSTableView, viewFor column: NSTableColumn?, row index: Int) -> NSView? {
             guard let id = column?.identifier, rows.indices.contains(index) else { return nil }
             let row = rows[index]
@@ -117,7 +127,8 @@ struct ObjectTable: NSViewRepresentable {
                 cell.textField?.toolTip = row.name
                 let symbol = switch row.kind { case .bucket: "externaldrive"; case .folder: "folder.fill"; case .object: "doc" }
                 cell.imageView?.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
-                cell.imageView?.contentTintColor = row.kind == .folder ? .controlAccentColor : .secondaryLabelColor
+                cell.imageView?.contentTintColor = row.kind == .bucket ? PF.teal : PF.icon
+                cell.textField?.textColor = row.object == nil ? PF.link : PF.text
                 cell.viewWithTag(Self.arrow)?.isHidden = row.object != nil
             case "size":
                 cell.textField?.stringValue = switch row.kind {
@@ -125,7 +136,7 @@ struct ObjectTable: NSViewRepresentable {
                 case .folder: "Folder"
                 case .object(let object): object.size.formatted(.byteCount(style: .file, spellsOutZero: false))
                 }
-                cell.textField?.textColor = row.object == nil ? .secondaryLabelColor : .labelColor
+                cell.textField?.textColor = row.object == nil ? PF.subtle : PF.text
             default:
                 cell.textField?.stringValue = row.modified?.formatted(date: .abbreviated, time: .shortened) ?? ""
             }
@@ -137,6 +148,7 @@ struct ObjectTable: NSViewRepresentable {
         private static func makeCell(_ id: NSUserInterfaceItemIdentifier, hasArrow: Bool) -> NSTableCellView {
             let cell = NSTableCellView(), text = NSTextField(labelWithString: "")
             cell.identifier = id
+            text.font = PF.font(.regular, 13.5)
             text.lineBreakMode = .byTruncatingMiddle
             text.translatesAutoresizingMaskIntoConstraints = false
             cell.addSubview(text)
@@ -157,12 +169,12 @@ struct ObjectTable: NSViewRepresentable {
                 image.translatesAutoresizingMaskIntoConstraints = false
                 cell.addSubview(image)
                 cell.imageView = image
-                NSLayoutConstraint.activate([image.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 2),
+                NSLayoutConstraint.activate([image.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: hasArrow ? 2 : ObjectTable.margin),
                                              image.centerYAnchor.constraint(equalTo: cell.centerYAnchor), image.widthAnchor.constraint(equalToConstant: 18)])
                 start = image.trailingAnchor
                 gap = 6
             } else {
-                text.font = .monospacedDigitSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
+                text.textColor = PF.text
                 if id.rawValue == "size" { text.alignment = .right }
             }
             NSLayoutConstraint.activate([text.leadingAnchor.constraint(equalTo: start, constant: gap),
@@ -228,6 +240,20 @@ struct ObjectTable: NSViewRepresentable {
             if isColumn, listing !== browser.listing || !listing.selection.contains(row.id), row.object != nil { browser.select([row.id], in: listing) }
             RowMenu.fill(menu, for: row, in: listing, of: browser)
         }
+    }
+}
+
+/// PatternFly's selected row: a light fill and a bar at the start. The text keeps its colours.
+private final class RowView: NSTableRowView {
+    override var isEmphasized: Bool { didSet { needsDisplay = true } }
+    override var interiorBackgroundStyle: NSView.BackgroundStyle { .normal }
+
+    override func drawSelection(in dirtyRect: NSRect) {
+        guard isSelected else { return }
+        PF.hover.setFill()
+        bounds.fill(using: .sourceOver)
+        (isEmphasized ? PF.brand : PF.icon).setFill()
+        NSRect(x: 0, y: 0, width: 3, height: bounds.height).fill()
     }
 }
 
