@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Milestone 3: proposed screens</title>
+<meta name="viewport" content="width=device-width">
+<style>
+:root{--ink:#1d1d1f;--soft:#6e6e73;--line:#dcdce0;--fill:#f4f4f6;--accent:#0a7aff;--red:#d70015;--sheet:#fff;--page:#e9e9ec;--redfill:#fdeaea}
+@media(prefers-color-scheme:dark){:root{--ink:#f2f2f4;--soft:#a1a1a8;--line:#3d3d42;--fill:#2c2c30;--sheet:#1f1f22;--page:#121214;--red:#ff6961;--redfill:#3c2022}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--ink);font:13px/19px -apple-system,system-ui,sans-serif;padding:36px}
+main{max-width:1240px;margin:auto}
+h1{font-size:26px;line-height:32px;margin:0 0 6px}h2{font-size:17px;line-height:24px;margin:40px 0 4px}
+.why{color:var(--soft);max-width:760px;margin:0 0 16px}
+.row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px;align-items:start}
+.wide{grid-column:1/-1}
+figure{margin:0;min-width:0}figcaption{color:var(--soft);margin:0 0 7px 2px}
+.sheet{background:var(--sheet);border-radius:14px;padding:22px;box-shadow:0 0 0 1px var(--line),0 10px 30px #0002}
+.sheet h3{font-size:16px;line-height:22px;margin:0 0 6px}.sheet p{margin:0 0 12px}
+.soft{color:var(--soft)}.red{color:var(--red)}.mono{font:12px/18px ui-monospace,Menlo,monospace}
+.box{background:var(--fill);border-radius:8px;padding:10px 12px;margin:0 0 12px}
+.warn{background:var(--redfill)}
+.btns{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:16px}
+.b{background:var(--fill);border-radius:7px;padding:4px 13px;box-shadow:inset 0 0 0 1px var(--line);white-space:nowrap}
+.b.d{background:var(--accent);color:#fff;box-shadow:none}.b.r{color:var(--red)}.b.off{opacity:.4}
+.f{background:var(--sheet);border-radius:6px;box-shadow:inset 0 0 0 1px var(--line);padding:4px 9px;width:100%}
+.f.on{box-shadow:inset 0 0 0 1px var(--accent),0 0 0 3px #0a7aff44}
+table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);font-weight:400}th{color:var(--soft);font-size:12px}td.n{text-align:right;white-space:nowrap}
+.list{border-radius:8px;box-shadow:inset 0 0 0 1px var(--line);margin:0 0 12px;overflow:hidden}.list tr:last-child td{border:0}
+.t{display:flex;align-items:center;gap:12px;padding:9px 14px;border-top:1px solid var(--line)}.t:first-child{border:0}
+.t .g{flex:1;min-width:0}.bar{height:5px;border-radius:3px;background:var(--line);flex:1;min-width:80px}.bar i{display:block;height:5px;border-radius:3px;background:var(--accent)}
+.pad0{padding:0;overflow:hidden}
+.win{height:300px;display:flex;flex-direction:column}.tool{display:flex;gap:8px;align-items:center;padding:11px 14px;border-bottom:1px solid var(--line)}
+.drop{flex:1;margin:10px;border-radius:10px;box-shadow:inset 0 0 0 3px var(--accent);background:#0a7aff14;display:grid;place-content:center;text-align:center}
+.menu{width:230px;padding:6px}.menu div{padding:4px 12px;border-radius:6px}.menu hr{border:0;border-top:1px solid var(--line);margin:5px 12px}.hl{background:var(--accent);color:#fff!important}
+</style></head><body><main>
+<h1>Milestone 3: proposed screens</h1>
+<p class="why">Layout and wording to agree on. The app uses real macOS controls. All names and numbers are made up.</p>
+
+<h2>1. Upload</h2>
+<p class="why">Files and folders go into the folder that is open. New objects start at once, without a question. A folder keeps its structure, and .DS_Store files are left out.</p>
+<div class="row">
+<figure><figcaption>Dragging files over the window. The Upload button opens a file chooser instead.</figcaption>
+<div class="sheet pad0 win"><div class="tool"><b class="g" style="flex:1">build-artifacts</b><span class="b">View</span><span class="b">Upload</span><span class="b">Download</span></div>
+<div class="drop"><b style="font-size:15px">Upload to releases/2026/</b><span class="soft">in build-artifacts on cluster-a</span></div></div></figure>
+<figure><figcaption>Right-click menu, with the new items</figcaption>
+<div class="sheet menu"><div>Preview</div><div>Download</div><hr><div>Copy key</div><div>Copy S3 URI</div><hr><div>Edit tags</div><div class="red">Delete</div></div></figure>
+</div>
+
+<h2>2. Overwrite</h2>
+<p class="why">Asked before anything is sent. Return cancels, so pressing it by accident replaces nothing.</p>
+<div class="row">
+<figure><figcaption>One file</figcaption><div class="sheet">
+<h3>Replace manifest.json?</h3><p>build-artifacts on cluster-a already has an object with this key.</p>
+<div class="list"><table><tr><th></th><th>Size</th><th>Modified</th></tr><tr><td>In the bucket</td><td>4 KB</td><td>23 Dec 2026, 17:42</td></tr><tr><td>Your file</td><td>5 KB</td><td>24 Dec 2026, 20:10</td></tr></table></div>
+<div class="box warn">This bucket doesn’t keep old versions. The object in the bucket will be lost.</div>
+<div class="btns"><span class="b d">Cancel</span><span class="b r">Replace</span></div></div></figure>
+<figure><figcaption>Several files, in a bucket with versioning</figcaption><div class="sheet">
+<h3>3 of 12 files already exist</h3><p>In releases/2026/ in build-artifacts on cluster-a.</p>
+<div class="list"><table><tr><td class="mono">releases/2026/checksums.txt</td><td class="n soft">1 KB</td></tr><tr><td class="mono">releases/2026/manifest.json</td><td class="n soft">4 KB</td></tr><tr><td class="mono">releases/2026/release-notes.md</td><td class="n soft">12 KB</td></tr></table></div>
+<div class="box">This bucket keeps old versions, so the replaced contents can be recovered.</div>
+<div class="btns"><span class="b d">Cancel</span><span class="b">Upload only the 9 new files</span><span class="b r">Replace 3 objects</span></div></div></figure>
+</div>
+
+<h2>3. Delete</h2>
+<p class="why">Always names the bucket and the number of objects, and says whether they can be recovered. Return cancels. Buckets themselves can’t be deleted.</p>
+<div class="row">
+<figure><figcaption>Selected objects</figcaption><div class="sheet">
+<h3>Delete 3 objects from build-artifacts?</h3><p>On cluster-a, 198 MB in total.</p>
+<div class="list"><table><tr><td class="mono">releases/2026/checksums.txt</td><td class="n soft">1 KB</td></tr><tr><td class="mono">releases/2026/manifest.json</td><td class="n soft">4 KB</td></tr><tr><td class="mono">releases/2026/platform-api.tar.gz</td><td class="n soft">198 MB</td></tr></table></div>
+<div class="box warn">This bucket doesn’t keep old versions. Deleted objects can’t be recovered.</div>
+<div class="btns"><span class="b d">Cancel</span><span class="b r">Delete 3 objects</span></div></div></figure>
+<figure><figcaption>A folder: type its name first. For more than 100 selected objects, type the bucket’s name.</figcaption><div class="sheet">
+<h3>Delete the folder releases/2026/ from build-artifacts?</h3><p>On cluster-a. It holds <b>1,284 objects</b>, 3.4 GB in total, including subfolders.</p>
+<div class="box warn">This bucket doesn’t keep old versions. Deleted objects can’t be recovered.</div>
+<p style="margin-bottom:5px">Type <b class="mono">2026</b> to confirm</p><div class="f on mono">20</div>
+<div class="btns"><span class="b d">Cancel</span><span class="b r off">Delete 1,284 objects</span></div></div></figure>
+<figure><figcaption>While a large folder is counted. The total isn’t known, so the bar only shows activity.</figcaption><div class="sheet">
+<h3>Delete the folder events/ from many-objects?</h3><p class="soft">Counting the objects. 14,000 so far.</p>
+<div class="bar"><i style="width:22%;margin-left:36%"></i></div>
+<div class="btns"><span class="b d">Cancel</span><span class="b r off">Delete</span></div></div></figure>
+<figure><figcaption>The other two notes about recovery</figcaption><div class="sheet">
+<div class="box">This bucket keeps old versions. Deleted objects are hidden and can be recovered by an administrator.</div>
+<div class="box warn" style="margin:0">The server didn’t say whether this bucket keeps old versions. Assume deleted objects can’t be recovered.</div></div></figure>
+</div>
+
+<h2>4. Tags</h2>
+<p class="why">For one object at a time. The inspector lists the tags, with a button that opens this sheet.</p>
+<div class="row">
+<figure><figcaption>Editing</figcaption><div class="sheet">
+<h3>Tags of manifest.json</h3><p class="soft">releases/2026/manifest.json in build-artifacts</p>
+<div style="display:grid;grid-template-columns:1fr 1fr 20px;gap:7px 9px;align-items:center"><span class="soft">Key</span><span class="soft">Value</span><span></span>
+<div class="f">team</div><div class="f">platform</div><span class="soft">−</span><div class="f">keep-until</div><div class="f">2027-06-30</div><span class="soft">−</span><div class="f on">&nbsp;</div><div class="f">&nbsp;</div><span class="soft">−</span></div>
+<p class="soft" style="margin:12px 0 0">Add tag&nbsp;&nbsp;·&nbsp;&nbsp;3 of 10 tags. Tags are not encrypted, so don’t store secrets in them.</p>
+<div class="btns"><span class="b">Cancel</span><span class="b d">Save</span></div></div></figure>
+<figure><figcaption>If the tags changed on the server since the sheet opened</figcaption><div class="sheet">
+<h3>The tags were changed by someone else</h3><p>Saving now would replace their changes.</p>
+<div class="list"><table><tr><th>Key</th><th>On the server</th><th>Yours</th></tr><tr><td>team</td><td>data</td><td>platform</td></tr><tr><td>keep-until</td><td class="soft">none</td><td>2027-06-30</td></tr></table></div>
+<div class="btns"><span class="b d">Load theirs</span><span class="b r">Save mine</span></div></div></figure>
+</div>
+
+<h2>5. Progress and failures</h2>
+<p class="why">One line per action at the bottom of the window, as downloads have today. Cancel stops the rest. What was already uploaded or deleted stays that way, and the line says so.</p>
+<div class="row"><figure class="wide"><div class="sheet pad0">
+<div class="t"><span>Uploading 12 files to releases/2026/</span><span class="bar"><i style="width:34%"></i></span><span class="soft">62 MB of 184 MB, 12 seconds left</span><span class="b">Cancel</span></div>
+<div class="t"><span>Deleting 1,284 objects from build-artifacts</span><span class="bar"><i style="width:78%"></i></span><span class="soft">1,000 of 1,284</span><span class="b">Cancel</span></div>
+<div class="t"><span class="g">Uploaded 9 files to releases/2026/</span><span class="soft">✕</span></div>
+<div class="t"><span class="g">Upload cancelled. 4 of 12 files are in releases/2026/.</span><span class="soft">✕</span></div>
+<div class="t"><span class="g red">3 of 128 objects weren’t deleted</span><span class="b">Show</span><span class="b">Retry failed items</span><span class="soft">✕</span></div>
+</div></figure>
+<figure class="wide"><figcaption>“Show” lists the failures by key</figcaption><div class="sheet">
+<h3>3 of 128 objects weren’t deleted</h3><p>From build-artifacts on cluster-a. The other 125 were deleted.</p>
+<div class="list"><table><tr><th>Key</th><th>Reason</th></tr><tr><td class="mono">releases/2025/api.tar.gz</td><td>These keys can’t delete this object (403 AccessDenied)</td></tr><tr><td class="mono">releases/2025/web.tar.gz</td><td>These keys can’t delete this object (403 AccessDenied)</td></tr><tr><td class="mono">releases/2025/notes.md</td><td>The server was too busy (503 SlowDown)</td></tr></table></div>
+<div class="btns"><span class="b">Copy list</span><span class="b">Retry failed items</span><span class="b d">Done</span></div></div></figure>
+</div>
+
+<h2>6. Download a folder</h2>
+<p class="why">Download works on folders too. You choose where, and the app creates the folder there. It never replaces a file: if “2026” exists, it uses “2026 2”.</p>
+<div class="row"><figure class="wide"><div class="sheet pad0">
+<div class="t"><span>Downloading releases/2026/</span><span class="bar"><i style="width:55%"></i></span><span class="soft">706 of 1,284 objects, 1.9 GB of 3.4 GB</span><span class="b">Cancel</span></div>
+<div class="t"><span class="g">Downloaded 1,284 objects to 2026. 2 were renamed, because macOS can’t tell their names apart.</span><span class="b">Show in Finder</span><span class="soft">✕</span></div>
+</div></figure></div>
+</main></body></html>
