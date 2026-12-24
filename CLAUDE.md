@@ -38,6 +38,7 @@ Suggested structure:
 | `PreviewCore` (Swift package) | File type detection, formatting, colours, folding, CSV, archives. Knows nothing about S3. |
 | `FinderCore` (Swift package) | What Finder knows: a small database, finding changes, carrying out edits. Knows nothing about File Provider. |
 | `ODF S3` (app) | Windows, sheets, Settings, previews |
+| `ODF S3 Lab` (app, `Lab/`) | An experiment, see "ODF S3 Lab" below |
 | `S3Finder` (extension) | File Provider extension, using `S3Core` and `FinderCore` only |
 | `S3FinderUI` (extension) | Opens the app when the user clicks the button of an error in Finder |
 
@@ -46,6 +47,7 @@ The four cores are modules of one package, `Core`, so the AWS SDK is built once.
 | Command | Does |
 | --- | --- |
 | `Scripts/build.sh` | Generates the Xcode project and builds the app |
+| `Scripts/build.sh lab` | Builds ODF S3 Lab, the experiment with another look |
 | `Scripts/demo.sh` | Runs the app against a stand-in S3 server and OpenShift API with made-up data, without the Keychain |
 | `Scripts/check-copy.py` | Checks the text in the app against the rules below |
 | `Scripts/check-finder.sh` | Checks a location in Finder with the real system and a stand-in server. Uses the Keychain, and removes what it adds. Build first. |
@@ -74,6 +76,16 @@ The wording in `docs/screens/source/` is older than this rule. Where they differ
 The screens define layout, content and wording, not styling. Use native macOS controls, SF Symbols, system fonts and the user's accent color. Support light and dark mode, the keyboard and VoiceOver.
 
 Upload, overwrite, delete, tags, progress and folder download are drawn in `docs/screens/22-change-data.html`. Show a proposal before you build a screen that is not drawn.
+
+## ODF S3 Lab
+
+An experiment that the user asked for on 24 December 2026: the main window in the style of the OpenShift console (PatternFly), mixed with native macOS. In the end, one of the two apps stays.
+
+- `Lab/` holds its own copies of the views that differ. All other files come from `App/`, so a change there changes both apps. Do not change `App/` for the Lab. Copy the file into `Lab/` and exclude the original in `project.yml`.
+- `Lab/Theme.swift` holds the colours, fonts and buttons. The rule about system fonts and native styling does not apply in `Lab/`. The other rules do.
+- Bundle ID: `net.jovanovich.odf-s3-lab`. It uses the same connections in the Keychain as the app, and has its own settings.
+- It never touches the Finder location.
+- No Red Hat or OpenShift logos. They are trademarks.
 
 ## Safety rules for development
 

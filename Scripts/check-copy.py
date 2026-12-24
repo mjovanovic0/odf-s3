@@ -104,7 +104,7 @@ def is_copy(text):
 
 
 def texts():
-    for path in sorted([*root.glob("App/**/*.swift"), *root.glob("Core/Sources/*/*.swift")]):
+    for path in sorted([*root.glob("App/**/*.swift"), *root.glob("Lab/**/*.swift"), *root.glob("Core/Sources/*/*.swift")]):
         if "Checks" in path.parts:
             continue
         for line, text in swift_strings(path.read_text()):
