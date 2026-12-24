@@ -75,7 +75,7 @@ struct JSONLayout {
     private var next: UInt8? { position < bytes.count ? bytes[position] : nil }
     private func problem(_ message: String) -> SyntaxProblem { SyntaxProblem(line: line, message: message) }
     private func unexpected(_ wanted: String) -> SyntaxProblem {
-        guard let next else { return problem("the file ends where \(wanted) should follow") }
+        guard let next else { return problem("the file ends where \(wanted) must follow") }
         return problem("expected \(wanted), found “\(next < 128 ? String(UnicodeScalar(next)) : "…")”")
     }
 
@@ -153,10 +153,10 @@ struct JSONLayout {
         let start = position
         position += 1
         while let byte = next, byte != UInt8(ascii: "\"") {
-            guard byte >= 32 else { throw problem("a text isn’t closed") }
+            guard byte >= 32 else { throw problem("a text has no end quote") }
             position += byte == UInt8(ascii: "\\") ? 2 : 1
         }
-        guard position < bytes.count else { throw problem("a text isn’t closed") }
+        guard position < bytes.count else { throw problem("a text has no end quote") }
         position += 1
         output.append(contentsOf: bytes[start..<position])
     }

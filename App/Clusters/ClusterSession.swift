@@ -151,49 +151,49 @@ struct ClusterExplanation {
 
     init(_ error: any Error, cluster: SavedCluster, login: Kubeconfig.Login? = nil) {
         let host = URL(string: cluster.server)?.host() ?? cluster.server
-        (title, text) = ("\(cluster.name) didn’t answer as expected", error.localizedDescription)
+        (title, text) = ("\(cluster.name) did not answer as expected", error.localizedDescription)
         switch error {
         case let error as KubeClient.StatusError where error.code == 401: expired(cluster, login)
         case let error as URLError where [.clientCertificateRejected, .clientCertificateRequired].contains(error.code): expired(cluster, login)
         case let error as KubeClient.StatusError:
             title = error.code == 403 ? "\(cluster.name) refused this" : "\(cluster.name) reported an error"
-            text = error.code == 403 ? "Your account \(cluster.user) isn’t allowed to do something the app needs." : "The cluster answered, but not with what was asked for."
+            text = error.code == 403 ? "Your account \(cluster.user) does not have a permission that the app needs." : "The cluster sent an answer that the app cannot use."
             detail = ["\(error.code)", error.reason, error.message].compactMap { $0 }.joined(separator: " ")
         case let error as URLError:
             let cause = S3Problem.Unreachable(error), port = URL(string: cluster.server)?.port ?? 443
-            title = "Can’t reach \(host)"
-            text = "The cluster’s API didn’t answer. Check that you are on the right network or VPN. Buckets you already added are not affected."
+            title = "Cannot reach \(host)"
+            text = "The cluster’s API did not answer. Check that you are on the right network or VPN. Buckets you already added are not affected."
             detail = "\(cause.label): \(host), port \(port)"
         case Discovery.Failure.noDataFoundation:
             title = "\(cluster.name) has no OpenShift Data Foundation"
-            text = "The app finds buckets that ODF provides. If this cluster uses another S3 server, enter its details yourself."
+            text = "The app finds only ODF buckets. If this cluster uses another S3 server, enter its details yourself."
             actions = [.newConnection, .tryAgain]
         case Discovery.Failure.denied(let permission):
             let place = permission.namespace ?? "this cluster"
-            title = "You can’t read \(permission.resource) in \(place)"
-            text = "The keys for this bucket are in a secret, and your account \(cluster.user) isn’t allowed to read it. Ask an administrator of \(place) for access."
+            title = "You cannot read \(permission.resource) in \(place)"
+            text = "The keys for this bucket are in a secret, and your account \(cluster.user) does not have permission to read it. Ask an administrator of \(place) for access."
             detail = "Missing permission: \(permission.text)"
             actions = [.copy("Copy request", Permission.request([permission], user: cluster.user, server: cluster.server)), .tryAgain]
         case Discovery.Failure.missingSecret(let name, let namespace):
             title = "The keys are no longer on \(cluster.name)"
-            text = "The bucket claim or user may have been deleted. The connection you have stays as it is."
+            text = "It is possible that someone deleted the bucket claim or user. Your connection does not change."
             detail = "No secret \(name) in namespace \(namespace)"
         case Discovery.Failure.incompleteSecret(let name):
             title = "The secret has no S3 keys"
-            text = "The bucket may still be being set up. Try again in a moment."
+            text = "It is possible that the bucket is not ready. Try again in a moment."
             detail = "Secret \(name)"
         case let failure as Kubeconfig.Failure: explain(failure, cluster)
         case let failure as ExecCredential.Failure:
-            title = "The login command didn’t work"
+            title = "The login command did not work"
             text = switch failure {
-            case .notAllowed: "It wasn’t allowed to run."
-            case .notFound(let command): "\(command) isn’t installed on this Mac, or can’t be found."
-            case .failed(let code): "It stopped with exit code \(code). Run a command such as oc get projects in a terminal to see why."
+            case .notAllowed: "You did not let it run."
+            case .notFound(let command): "The app cannot find \(command) on this Mac."
+            case .failed(let code): "It stopped with exit code \(code). To see why, run oc get projects in a terminal."
             case .timedOut: "It took longer than a minute."
             case .invalidOutput: "It printed no credentials."
             }
         case is SavedCluster.WrongFile:
-            title = "This kubeconfig can’t be used"
+            title = "The app cannot use this kubeconfig"
             actions = [.chooseFile, .reload]
         default: break
         }
@@ -205,10 +205,10 @@ struct ClusterExplanation {
     }
 
     private mutating func expired(_ cluster: SavedCluster, _ login: Kubeconfig.Login?) {
-        title = "Your login for \(cluster.name) has expired"
+        title = "Your login for \(cluster.name) expired"
         text = "You need it only to find buckets or refresh keys. Buckets you already added keep working."
         if case .certificate? = login {
-            text += " This kubeconfig logs in with a client certificate, which has to be replaced. Get a new kubeconfig from whoever gave you this one."
+            text += " This kubeconfig uses a client certificate to log in. Get a new kubeconfig from the person who gave you this one."
             actions = [.chooseFile, .reload]
             return
         }
@@ -226,18 +226,18 @@ struct ClusterExplanation {
         detail = cluster.shownPath
         switch failure {
         case .missingFile(let path):
-            (title, text) = ("The kubeconfig is missing", "There is no file at this path. It may have been moved or deleted.")
+            (title, text) = ("The kubeconfig is missing", "There is no file at this path. Choose the file again if you moved it.")
             detail = (path as NSString).abbreviatingWithTildeInPath
         case .unreadableFile(let path):
-            (title, text) = ("The kubeconfig can’t be read", "macOS or the file’s permissions blocked it.")
+            (title, text) = ("The app cannot read the kubeconfig", "macOS or the permissions of the file stopped the app.")
             detail = (path as NSString).abbreviatingWithTildeInPath
         case .invalid(let path, let line, let reason):
-            (title, text) = ("This file is \(reason.hasPrefix("not") ? reason : "not a valid kubeconfig")", reason.hasPrefix("not") ? "Its contents couldn’t be understood." : "Its contents couldn’t be understood: \(reason).")
+            (title, text) = ("This file is \(reason.hasPrefix("not") ? reason : "not a valid kubeconfig")", reason.hasPrefix("not") ? "The app does not understand its contents." : "The app does not understand its contents: \(reason).")
             detail = (path as NSString).abbreviatingWithTildeInPath + (line.map { ", line \($0)" } ?? "")
-        case .unknownContext(let name): (title, text) = ("The kubeconfig no longer has the context \(name)", "It may have been renamed or removed. Add the cluster again with the new context, or choose another file.")
+        case .unknownContext(let name): (title, text) = ("The kubeconfig no longer has the context \(name)", "Add the cluster again with a different context, or choose another file.")
         case .unknownCluster(let name): (title, text) = ("The kubeconfig is incomplete", "It has no usable server address for the cluster \(name).")
         case .unknownUser(let name): (title, text) = ("The kubeconfig is incomplete", "It has no entry for the user \(name).")
-        case .unsupported(let field): (title, text) = ("This kubeconfig uses \(field)", "The app doesn’t support that setting yet.")
+        case .unsupported(let field): (title, text) = ("This kubeconfig uses \(field)", "The app does not support that setting yet.")
         }
     }
 }
@@ -269,10 +269,10 @@ struct ClusterSessionView<Content: View>: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         case .certificate(let problem):
-            CertificateView(problem, notSent: "Your login has not been sent.", cancel: cancel) { session.accept($0, always: $1) }
+            CertificateView(problem, notSent: "The app did not send your login.", cancel: cancel) { session.accept($0, always: $1) }
         case .command(let command):
             StateView(title: "Run a command to log in to \(session.cluster.name)?",
-                      text: "This kubeconfig gets its login from a program on your Mac. Allow it only if you trust where the file came from. The app asks again if the command changes.",
+                      text: "This kubeconfig gets its login from a program on your Mac. Run it only if you trust the source of the file. The app asks again if the command changes.",
                       detail: ([command.command] + command.arguments).map(RequestLogEntry.quoted).joined(separator: " ")) {
                 Button("Cancel", action: cancel).keyboardShortcut(.defaultAction)
                 Button("Run command") { session.allowCommand() }
@@ -351,7 +351,7 @@ struct RefreshKeysSheet: View {
             current.accessKey = keys.access
             current.secretKey = keys.secret
             try app.save(current)
-            result = "The keys were replaced"
+            result = "The connection has new keys"
         }
     }
 }

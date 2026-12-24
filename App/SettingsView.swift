@@ -81,7 +81,7 @@ struct ConnectionSettings: View {
                 app.editedConnection = app.connections.first?.id
             }
         } message: { _ in Text("Its keys are deleted from this Mac’s Keychain. Nothing changes on the server.") }
-        .alert("The Keychain didn’t remove the connection", isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } })) {} message: { Text(problem ?? "") }
+        .alert("The Keychain did not remove the connection", isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } })) {} message: { Text(problem ?? "") }
     }
 
     private var selected: S3Connection? { app.connection(app.editedConnection) }
@@ -174,6 +174,6 @@ private struct ConnectionEditor: View {
     }
 
     private func attempt(_ work: () throws -> Void) {
-        do { try work(); problem = nil } catch { problem = "The Keychain didn’t save this. \(error.localizedDescription)" }
+        do { try work(); problem = nil } catch { problem = "The Keychain did not save this. \(error.localizedDescription)" }
     }
 }

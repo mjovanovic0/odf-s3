@@ -15,11 +15,11 @@ struct Explanation {
     init(_ error: any Error, connection: S3Connection, cluster: String? = nil) {
         guard let problem = error as? S3Problem else {
             if error is CancellationError {
-                (title, text, actions) = ("Cancelled", "The request was stopped before the server answered.", [.tryAgain])
+                (title, text, actions) = ("Cancelled", "You stopped the request before the server answered.", [.tryAgain])
             } else if let problem = error as? CertificateProblem {
                 (title, text, actions) = ("The certificate for \(problem.host) needs your decision", "Open the connection in the main window to see it.", [.tryAgain])
             } else {
-                (title, text, actions) = ("This didn’t work", error.localizedDescription, [.tryAgain])
+                (title, text, actions) = ("This did not work", error.localizedDescription, [.tryAgain])
             }
             return
         }
@@ -28,43 +28,43 @@ struct Explanation {
         let bucket = problem.bucket ?? connection.name
         switch problem.kind {
         case .unreachable(let cause):
-            title = "Can’t reach \(problem.host)"
+            title = "Cannot reach \(problem.host)"
             text = switch cause {
             case .timedOut: "The server did not answer within \(Int(HTTPTransport.timeout)) seconds. Check that you are on the right network or VPN, and that the endpoint is correct."
             case .unknownHost: "No server has this name. Check the endpoint for typing mistakes, and that you are on the right network or VPN."
-            case .refused: "The computer answered, but nothing accepts connections on port \(problem.port). Check the port, and that the server is running."
+            case .refused: "The computer answered, but nothing accepts connections on port \(problem.port). Make sure that the port is correct and that the server is on."
             case .offline: "This Mac has no network connection."
-            case .noTLS: "A secure connection couldn’t be set up. The server may only support plain HTTP on this port, or an old version of TLS."
-            case .dropped, .other: "The connection broke off before the server had answered."
+            case .noTLS: "The app cannot make a secure connection. It is possible that this port supports only HTTP or an old version of TLS."
+            case .dropped, .other: "The connection stopped before the server answered."
             }
             actions = [.tryAgain, .editConnection]
         case .keysRejected:
-            title = "The server didn’t accept these keys"
-            text = "The access key or the secret key is wrong, or was replaced on the server."
-                + (cluster.map { " The keys came from \($0), which may have new ones." } ?? "")
+            title = "The server did not accept these keys"
+            text = "The access key or the secret key is wrong, or the server has new keys."
+                + (cluster.map { " The keys came from \($0). Refresh them to get the new keys." } ?? "")
             actions = (cluster == nil ? [] : [.refreshKeys]) + [.editConnection, .tryAgain, .copyDetails]
         case .clockDiffers:
-            title = "This Mac’s clock doesn’t match the server’s"
+            title = "This Mac’s clock does not match the server’s"
             text = "S3 refuses requests when the clocks are more than about 15 minutes apart. If this Mac’s time is right, the server’s is wrong."
             actions = [.dateSettings, .tryAgain]
         case .denied:
             switch problem.operation {
             case "ListBuckets":
-                title = "These keys can’t list buckets"
+                title = "These keys cannot list buckets"
                 text = "The server accepted the keys but refused this action. If you know a bucket’s name, you can open it directly."
                 actions = [.openBucket, .copyDetails]
             case "ListObjectsV2":
-                title = "These keys can’t list objects in \(bucket)"
-                text = "The server accepted the keys but refused this action. The bucket may still contain objects. If you know an object’s key, you can open it directly."
+                title = "These keys cannot list objects in \(bucket)"
+                text = "The server accepted the keys but refused this action. It is possible that the bucket contains objects. If you know an object’s key, you can open it directly."
                 actions = [.openObject, .copyDetails]
             default:
-                title = "These keys can’t read this object"
+                title = "These keys cannot read this object"
                 text = "The server accepted the keys but refused this action in \(bucket)."
                 actions = [.copyDetails]
             }
         case .noSuchBucket:
             title = "There is no bucket named \(bucket)"
-            text = "It may have been deleted, or the name is spelled differently. Bucket names are case-sensitive on some servers."
+            text = "Someone deleted it, or the name is not correct. On some servers, uppercase and lowercase letters are different."
             actions = connection.bucket == nil ? [.openBucket, .copyDetails] : [.editConnection, .copyDetails]
         case .notFound:
             title = "This object no longer exists"
@@ -75,16 +75,16 @@ struct Explanation {
             text = region.map { "Change the region of this connection to \($0)." } ?? "Change the region of this connection to the one the bucket is in."
             actions = [.editConnection, .copyDetails]
         case .changed:
-            title = "The object changed while it was being read"
-            text = "Someone stored a new version. Nothing was mixed: try again to get the new one."
+            title = "The object changed during the download"
+            text = "Someone stored a new version. Try again to get the new version."
             actions = [.tryAgain]
         case .notSupported:
-            title = "This server doesn’t support \(problem.operation)"
-            text = "Other actions may still work."
+            title = "This server does not support \(problem.operation)"
+            text = "Other actions can continue to work."
             actions = [.copyDetails]
         case .busy:
             title = "The server is busy"
-            text = "It asked to slow down, and three tries weren’t enough."
+            text = "The app tried three times. Wait a moment, then try again."
             actions = [.tryAgain, .copyDetails]
         case .other:
             title = "The server reported an error"
@@ -175,7 +175,7 @@ struct CertificateView: View {
     let accept: (_ problem: CertificateProblem, _ always: Bool) -> Void
     @State private var isReviewing = false
 
-    init(_ problem: CertificateProblem, notSent: String = "Your keys have not been sent.", cancel: @escaping () -> Void, accept: @escaping (CertificateProblem, Bool) -> Void) {
+    init(_ problem: CertificateProblem, notSent: String = "The app did not send your keys.", cancel: @escaping () -> Void, accept: @escaping (CertificateProblem, Bool) -> Void) {
         original = problem
         self.notSent = notSent
         self.cancel = cancel
@@ -227,10 +227,10 @@ struct CertificateView: View {
     private var title: String {
         switch problem.issues.first {
         case .changed: "The certificate for \(problem.host) is not the one you accepted"
-        case .expired: "The certificate for \(problem.host) has expired"
+        case .expired: "The certificate for \(problem.host) expired"
         case .notYetValid: "The certificate for \(problem.host) is not valid yet"
         case .wrongHost: "The certificate is not for \(problem.host)"
-        default: "This Mac doesn’t trust the certificate for \(problem.host)"
+        default: "This Mac does not trust the certificate for \(problem.host)"
         }
     }
 
@@ -238,15 +238,15 @@ struct CertificateView: View {
         var parts: [String] = []
         for issue in problem.issues {
             switch issue {
-            case .changed: parts.append("The server may have a new certificate, or someone may be answering in its place.")
+            case .changed: parts.append("It is possible that the server has a new certificate, or that a different computer answers in its place.")
             case .untrusted:
                 parts.append(problem.certificate.isSelfSigned
-                    ? "The server signed its own certificate, so its identity can’t be checked. Accept it only if you know this server."
-                    : "This Mac doesn’t know the issuer, so the server’s identity can’t be checked. Accept it only if you know this server.")
+                    ? "The server signed its own certificate, so the app cannot check its identity. Accept it only if you know this server."
+                    : "This Mac does not know the issuer, so the app cannot check the identity of the server. Accept it only if you know this server.")
             case .expired:
-                parts.append("It ran out \(problem.certificate.notAfter.formatted(.relative(presentation: .numeric))). The server may simply need a renewal, but an expired certificate gives weaker proof of who you are talking to.")
+                parts.append("It ran out \(problem.certificate.notAfter.formatted(.relative(presentation: .numeric))). An old certificate gives less proof that this is the correct server.")
             case .notYetValid: parts.append("It starts later than today. Check that this Mac’s clock is right.")
-            case .wrongHost: parts.append("It was issued for \(names), not for \(problem.host).")
+            case .wrongHost: parts.append("It is for \(names), not for \(problem.host).")
             }
         }
         return (parts + [notSent]).joined(separator: " ")

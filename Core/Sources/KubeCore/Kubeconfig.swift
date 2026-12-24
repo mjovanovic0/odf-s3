@@ -158,7 +158,7 @@ public struct Kubeconfig: Sendable {
     private func value(_ base64: String?, file: String?, field: String) throws -> Data? {
         if let base64, !base64.isEmpty {
             guard let data = Data(base64Encoded: base64, options: .ignoreUnknownCharacters), !data.isEmpty else {
-                throw Failure.invalid(path: path, line: nil, reason: "\(field) isn't valid base64")
+                throw Failure.invalid(path: path, line: nil, reason: "\(field) is not valid base64")
             }
             return data
         }

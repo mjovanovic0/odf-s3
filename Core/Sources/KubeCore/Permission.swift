@@ -25,7 +25,7 @@ public struct Permission: Equatable, Hashable, Sendable {
             "- \(permission.text)" + (permission.name.map { ", for \($0)" } ?? "") + (permission.group.isEmpty ? "" : " (API group \(permission.group))")
         }
         return """
-        Please give the account \(user) these read permissions on \(server):
+        Give the account \(user) these read permissions on \(server):
 
         \(lines.joined(separator: "\n"))
 

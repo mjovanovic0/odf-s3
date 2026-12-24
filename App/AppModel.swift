@@ -36,7 +36,7 @@ final class AppModel {
         do {
             connections = try store.all().sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
             storeProblem = nil
-        } catch { storeProblem = "The Keychain didn’t open the saved connections. \(error.localizedDescription)" }
+        } catch { storeProblem = "The Keychain did not open the saved connections. \(error.localizedDescription)" }
     }
 
     /// Clusters by name, then connections added by hand.

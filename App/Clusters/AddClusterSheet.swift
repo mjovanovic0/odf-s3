@@ -202,7 +202,7 @@ struct AddClusterSheet: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if model.folder != nil, model.result == nil {
-            StateView(title: "This is a folder", text: "The app can look for kubeconfigs in it and its subfolders. It recognizes them by their contents, so their names don’t matter.") {
+            StateView(title: "This is a folder", text: "The app can look for kubeconfigs in it and its subfolders. It recognizes them by their contents, so their names do not matter.") {
                 Button("Search folder") { model.searchFolder() }
             }
         } else if let problem = model.problem {

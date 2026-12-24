@@ -45,16 +45,32 @@ The three cores are modules of one package, `Core`, so the AWS SDK is built once
 | --- | --- |
 | `Scripts/build.sh` | Generates the Xcode project and builds the app |
 | `Scripts/demo.sh` | Runs the app against a stand-in S3 server and OpenShift API with made-up data, without the Keychain |
+| `Scripts/check-copy.py` | Checks the text in the app against the rules below |
 | `cd Core && swift test` | Unit tests |
 | `Core/Scripts/check-browse.sh`, `check-discovery.sh`, `check-local.sh` | Checks against local servers. Run `swift build` in `Core` first. |
 | `Core/.build/debug/Checks discover KUBECONFIG CONTEXT` | Discovery on a real cluster, reading only the agreed Secret |
 | `Core/.build/debug/Checks s3 KUBECONFIG CONTEXT` | Checks against the agreed test bucket |
 
+## Text in the app
+
+This applies to every text a user can see: labels, messages, errors, help tags, accessibility labels, dialogs and drawn screens. It also applies to user documentation.
+
+- Write in ASD-STE100 Simplified Technical English. Use short sentences (at most 20 words), the active voice, and one word for one meaning.
+- Use only the simple present, the simple past, the simple future and the imperative. Write "Your login expired", not "has expired".
+- Do not use contractions. Write "cannot" and "did not".
+- Do not use "may", "might", "could", "should" or "please". Write "can", "must" or "It is possible that".
+- Use technical names as they are: bucket, kubeconfig, Route, claim, certificate.
+- Exception: a label for work in progress can use the -ing form, as macOS does. Example: "Uploading 12 files".
+- Readability of all texts together: Flesch reading ease at least 60, Flesch–Kincaid grade at most 8. One text of ten or more words: grade at most 10, with technical names not counted as difficult.
+- Run `Scripts/check-copy.py` after each change to a text. It must pass before a commit. It does not contain the STE dictionary, so also read the text yourself.
+
+The wording in `docs/screens/source/` is older than this rule. Where they differ, this rule wins.
+
 ## Look and feel
 
 The screens define layout, content and wording, not styling. Use native macOS controls, SF Symbols, system fonts and the user's accent color. Support light and dark mode, the keyboard and VoiceOver.
 
-Not drawn yet: delete and overwrite confirmations, tag editing, upload progress. Propose these from the rules in the design, and show them before building on them.
+Upload, overwrite, delete, tags, progress and folder download are drawn in `docs/screens/22-change-data.html`. Show a proposal before you build a screen that is not drawn.
 
 ## Safety rules for development
 

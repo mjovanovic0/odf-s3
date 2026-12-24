@@ -182,16 +182,16 @@ Every screen has a designed state for loading, nothing to show and failure. Each
 
 | Situation | What the user sees | Action offered |
 | --- | --- | --- |
-| Kubernetes refuses a secret | You can’t read secrets in *project*, with the exact permission missing | Copy request for an administrator, Try again |
-| Kubernetes refuses to list claims | You can’t list claims in *project* | Choose another project |
-| Kubeconfig credentials expired | Your login for *cluster* has expired | Copy the login command, Reload kubeconfig |
+| Kubernetes refuses a secret | You cannot read secrets in *project*, with the exact permission missing | Copy request for an administrator, Try again |
+| Kubernetes refuses to list claims | You cannot list claims in *project* | Choose another project |
+| Kubeconfig credentials expired | Your login for *cluster* expired | Copy the login command, Reload kubeconfig |
 | ODF not found | *Cluster* has no OpenShift Data Foundation | Add a manual connection |
-| No Route to the S3 service | *Cluster* doesn’t expose S3 outside the cluster | Enter another endpoint |
-| Server unreachable | Can’t reach *host*, with the cause: DNS, refused or timed out | Try again, Edit connection |
-| Certificate not trusted, expired or changed | This Mac doesn’t trust the certificate for *host*, with the reason | Accept or cancel, as described under Certificates |
-| S3 rejects the keys | The server didn’t accept these keys | Refresh from cluster, or Edit keys |
-| Clock differs too much | This Mac’s clock doesn’t match the server’s | Open Date & Time settings |
-| S3 denies one action | These keys can’t *action* in *bucket* | Open bucket by name, for listing |
+| No Route to the S3 service | *Cluster* does not make S3 available outside the cluster | Enter another endpoint |
+| Server unreachable | Cannot reach *host*, with the cause: DNS, refused or timed out | Try again, Edit connection |
+| Certificate not trusted, expired or changed | This Mac does not trust the certificate for *host*, with the reason | Accept or cancel, as described under Certificates |
+| S3 rejects the keys | The server did not accept these keys | Refresh from cluster, or Edit keys |
+| Clock differs too much | This Mac’s clock does not match the server’s | Open Date & Time settings |
+| S3 denies one action | These keys cannot *action* in *bucket* | Open bucket by name, for listing |
 | Upload or delete partly fails | *n* of *total* failed, listed by key | Retry failed items |
 | Kubeconfig missing or unreadable | The file path, and whether it is missing, blocked or invalid at a given line | Choose another file |
 
@@ -224,7 +224,7 @@ An empty bucket and a denied listing never look alike.
 The app has no roles of its own. It tries what the user asks, and the cluster or S3 server decides. Because some connections reach production data, it asks before anything is lost.
 
 - **Overwrites.** Uploading over an existing object asks first and names the object. Uploads of new objects start at once.
-- **Deletes.** A confirmation names the bucket and object count, and says whether versioning allows recovery.
+- **Deletes.** A confirmation names the bucket and object count, and says whether versioning allows recovery. To delete a folder, the user types its name. To delete more than 100 selected objects, the user types the bucket’s name. The app deletes only the objects it counted for the question.
 - **Stored secrets.** All S3 keys go in the macOS Keychain, whether typed in or found on a cluster. Only the app and its Finder extension can read them. OpenShift credentials stay in the user’s kubeconfig and are never copied.
 - **Clear labels.** Each connection shows whether it opens one bucket or all buckets.
 - **Internal accounts hidden.** Discovery leaves out system RGW users such as `noobaa-ceph-objectstore-user`. It appears to own MCG’s backing storage, where a change could corrupt MCG buckets.

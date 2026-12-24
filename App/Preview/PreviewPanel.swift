@@ -195,7 +195,7 @@ struct PreviewView: View {
         case .failed(let error):
             if let connection = model.location?.connection {
                 if let problem = error as? ArchiveProblem {
-                    StateView(title: "This file can’t be opened", text: problem.message) { Button("Show as hex") { model.choose(.binary) } }
+                    StateView(title: "The app cannot open this file", text: problem.message) { Button("Show as hex") { model.choose(.binary) } }
                 } else {
                     ErrorView(error, connection: connection) { if $0 == .tryAgain { model.reload() } }
                 }

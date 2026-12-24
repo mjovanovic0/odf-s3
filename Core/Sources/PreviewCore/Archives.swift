@@ -95,7 +95,7 @@ public struct TarReader {
             let header = [UInt8](buffer.prefix(512))
             if header.allSatisfy({ $0 == 0 }) { isDone = true; break }
             guard Self.hasValidChecksum(header), let size = Self.number(header[124..<136]), size >= 0, size < 1 << 60 else {
-                throw ArchiveProblem(message: listing.entries.isEmpty ? "This isn’t a TAR archive." : "The TAR archive is damaged.")
+                throw ArchiveProblem(message: listing.entries.isEmpty ? "This is not a TAR archive." : "The TAR archive is damaged.")
             }
             let type = header[156]
             if [UInt8(ascii: "L"), UInt8(ascii: "x"), UInt8(ascii: "g"), UInt8(ascii: "K")].contains(type) {
@@ -161,7 +161,7 @@ public struct TarReader {
 public enum ZipReader {
     /// Lists a ZIP file from the directory at its end.
     public static func list(_ data: Data) throws -> ArchiveListing {
-        let damaged = ArchiveProblem(message: "This isn’t a ZIP archive, or it is damaged.")
+        let damaged = ArchiveProblem(message: "This is not a ZIP archive, or it is damaged.")
         func value(_ offset: Int, _ count: Int) throws -> Int {
             guard offset >= 0, count >= 0, offset <= data.count - count else { throw damaged }
             var result: UInt64 = 0

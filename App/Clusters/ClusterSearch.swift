@@ -93,8 +93,8 @@ final class ClusterSearch: Identifiable {
         Task {
             do {
                 let before = report.connections.count
-                if try await !discovery.look(in: project) { projectProblem = "You can’t list claims in \(project), or it doesn’t exist." }
-                else if report.connections.count == before { projectProblem = "\(project) has no claims that aren’t shown already." }
+                if try await !discovery.look(in: project) { projectProblem = "You cannot list claims in \(project), or the project does not exist." }
+                else if report.connections.count == before { projectProblem = "\(project) has no claims that you do not see here." }
             } catch { projectProblem = ClusterExplanation(error, session: session).title }
         }
     }
@@ -198,7 +198,7 @@ struct ClusterSearchView: View {
             let service = found.isRGW ? "RGW" : "MCG"
             return (found.bucket != nil ? "One bucket, \(service)" : found.kind == .mcgAccount ? "All MCG buckets" : "This user’s RGW buckets", false)
         case .notBound(let phase): return ("Claim is still \(phase.lowercased())", true)
-        case .denied(let permission): return (permission.resource == "secrets" ? "You can’t read this secret" : "You can’t read its \(permission.resource)", true)
+        case .denied(let permission): return (permission.resource == "secrets" ? "You cannot read this secret" : "You cannot read its \(permission.resource)", true)
         case .incomplete(let reason): return (reason, true)
         }
     }
@@ -222,7 +222,7 @@ struct ClusterSearchView: View {
         let all = report.allMissing, places = Dictionary(grouping: all, by: \.action).sorted { $0.key < $1.key }
         return HStack(alignment: .top) {
             VStack(alignment: .leading, spacing: 3) {
-                Text("You don’t have every permission needed.").fontWeight(.semibold)
+                Text("You do not have all necessary permissions.").fontWeight(.semibold)
                 ForEach(places, id: \.key) { action, permissions in
                     let names = Set(permissions.map { $0.namespace ?? "all namespaces" }).sorted()
                     Text("\(Text(action).monospaced()) in \(names.prefix(4).joined(separator: ", "))\(names.count > 4 ? " and \(names.count - 4) more" : "")")
@@ -249,14 +249,14 @@ struct ClusterSearchView: View {
                 case .known(let url):
                     Text(isRGW ? "Endpoint, RGW" : "Endpoint").fontWeight(.semibold)
                     Text(url.absoluteString).monospaced().textSelection(.enabled)
-                    if case .service = host { Text("Claims name an address that only works inside the cluster. The app uses this Route instead.").foregroundStyle(.secondary) }
+                    if case .service = host { Text("The address in the claims works only in the cluster. The app uses this Route.").foregroundStyle(.secondary) }
                 case .suggested(let url, _):
                     Text(isRGW ? "Endpoint, RGW" : "Endpoint").fontWeight(.semibold)
                     field(host, suggestion: url?.absoluteString ?? "")
-                    Text(url == nil ? "You can’t read the cluster’s Routes. Ask an administrator for the external S3 address."
-                         : "You can’t read the cluster’s Routes, so this is the usual address for ODF. Change it if your administrator gave you another.").foregroundStyle(.secondary)
+                    Text(url == nil ? "You cannot read the cluster’s Routes. Ask an administrator for the external S3 address."
+                         : "You cannot read the cluster’s Routes, so this is the usual address for ODF. Change it if your administrator gave you another.").foregroundStyle(.secondary)
                 case .notExposed:
-                    Text("\(search.session.cluster.name) doesn’t expose \(isRGW ? "RGW" : "S3") outside the cluster").fontWeight(.semibold)
+                    Text("\(search.session.cluster.name) does not make \(isRGW ? "RGW" : "S3") available outside the cluster").fontWeight(.semibold)
                     field(host, suggestion: "")
                     Text("No Route leads to this service. If there is another way to reach it, enter its address.").foregroundStyle(.secondary)
                 case nil: EmptyView()

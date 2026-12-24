@@ -33,7 +33,7 @@ struct MainWindow: View {
             case .refreshKeys: if let connection = browser.connection, let cluster = app.source(of: connection) { RefreshKeysSheet(connection: connection, cluster: cluster, app: app) }
             case .openBucket: NameSheet(title: "Open bucket by name", label: "Bucket", hint: "It stays in the list for this connection.") { browser.openBucket(named: $0) }
             case .openObject:
-                NameSheet(title: "Open object by key", label: "Key", hint: "The full key, such as releases/2026/manifest.json.") {
+                NameSheet(title: "Open object by key", label: "Key", hint: "The full key, for example releases/2026/manifest.json.") {
                     if let location = browser.location($0) { PreviewPanel.shared.show(location, in: browser) }
                 }
             }
@@ -154,7 +154,7 @@ struct BrowserView: View {
                 list(connection)
             }
         } else if let problem = app.storeProblem {
-            StateView(title: "Can’t read the saved connections", text: problem) { EmptyView() }
+            StateView(title: "Cannot read the saved connections", text: problem) { EmptyView() }
         } else if app.connections.isEmpty {
             StateView(title: "Connect to your first S3 server", text: "Use a kubeconfig to find the buckets on an OpenShift cluster, or enter the details of any S3 server.") {
                 Button("Add OpenShift cluster") { browser.sheet = .addCluster }.keyboardShortcut(.defaultAction)
@@ -193,7 +193,7 @@ struct BrowserView: View {
         VStack(spacing: 0) {
             if browser.columns[0].showsOnlyOpenedBuckets {
                 HStack {
-                    Label("These keys can’t list buckets. Showing the ones you opened by name.", systemImage: "info.circle").foregroundStyle(.secondary)
+                    Label("These keys cannot list buckets. The list shows the buckets that you opened by name.", systemImage: "info.circle").foregroundStyle(.secondary)
                     Spacer()
                     Button("Open bucket by name") { browser.sheet = .openBucket }
                 }
@@ -214,7 +214,7 @@ struct BrowserView: View {
     @ViewBuilder private var footer: some View {
         HStack {
             if let problem = browser.listing.moreProblem, let connection = browser.connection {
-                Label("\(counts) shown. The rest didn’t load: \(Explanation(problem, connection: connection).title)", systemImage: "exclamationmark.triangle")
+                Label("\(counts) shown. The rest did not load: \(Explanation(problem, connection: connection).title)", systemImage: "exclamationmark.triangle")
                     .foregroundStyle(.red).lineLimit(2).help((problem as? S3Problem)?.report ?? problem.localizedDescription)
                 Spacer()
                 Button("Try again") { browser.listing.retryMore() }.controlSize(.small)
@@ -236,13 +236,13 @@ struct BrowserView: View {
     @ViewBuilder private func empty(_ connection: S3Connection) -> some View {
         if !browser.filter.isEmpty {
             if browser.bucket == nil {
-                StateView(title: "No bucket name contains “\(browser.filter)”", text: "If the keys can’t list it, you can open it by name.") {
+                StateView(title: "No bucket name contains “\(browser.filter)”", text: "If the keys cannot list it, you can open it by name.") {
                     Button("Clear filter") { browser.filter = "" }
                     Button("Open bucket by name") { browser.sheet = .openBucket }
                 }
             } else {
                 StateView(title: "No keys start with \(browser.prefix + browser.filter)",
-                          text: "The bucket may have objects under other prefixes. Prefixes are case-sensitive.") {
+                          text: "It is possible that the bucket has objects with other prefixes. Uppercase and lowercase letters are different.") {
                     Button("Clear prefix") { browser.filter = "" }
                 }
             }

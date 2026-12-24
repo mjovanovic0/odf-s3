@@ -58,7 +58,7 @@ final class ConnectionTest {
                 var found: String
                 if let bucket = connection.bucket {
                     _ = try await service.list(bucket: bucket, limit: 1)
-                    found = "\(bucket) can be listed"
+                    found = "\(bucket) is available"
                 } else {
                     let count = try await service.buckets().count
                     found = "\(count) \(count == 1 ? "bucket" : "buckets") visible"
@@ -73,7 +73,7 @@ final class ConnectionTest {
                 finish(nil)
                 certificateProblem = problem
             } catch let problem as S3Problem where problem.kind == .denied && problem.operation == "ListBuckets" {
-                finish(.warning("Connected, but these keys can’t list buckets. Enter a bucket, or open one by name later."))
+                finish(.warning("Connected, but these keys cannot list buckets. Enter a bucket, or open one by name later."))
             } catch { finish(.failure(Explanation(error, connection: connection))) }
         }
     }
@@ -136,7 +136,7 @@ struct ConnectionSheet: View {
             }
             HStack(alignment: .top, spacing: 14) {
                 field("Region") { TextField("Region", text: $draft.region).monospaced() }
-                field("Bucket (optional)", note: "Enter a bucket if these keys can’t list buckets.") { TextField("Bucket (optional)", text: $draft.bucket, prompt: Text("")).monospaced() }
+                field("Bucket (optional)", note: "Enter a bucket if these keys cannot list buckets.") { TextField("Bucket (optional)", text: $draft.bucket, prompt: Text("")).monospaced() }
             }
             field("Bucket addressing") {
                 Picker("Bucket addressing", selection: $draft.usesPathStyle) {
@@ -179,7 +179,7 @@ struct ConnectionSheet: View {
             try app.save(connection, accepted: accepted)
             dismiss()
             added(connection.id)
-        } catch { saveProblem = "The Keychain didn’t save the connection. \(error.localizedDescription)" }
+        } catch { saveProblem = "The Keychain did not save the connection. \(error.localizedDescription)" }
     }
 
     private func field(_ label: String, note: String? = nil, isWarning: Bool = false, @ViewBuilder content: () -> some View) -> some View {

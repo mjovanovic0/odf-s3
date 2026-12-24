@@ -56,9 +56,9 @@ struct ClusterSettings: View {
                 Button("Remove", role: .destructive) { remove(cluster, keeping: true) }
             }
         } message: { _ in
-            Text("Nothing changes on the cluster or in the kubeconfig. Connections you keep still work, but their keys can no longer be refreshed.")
+            Text("Nothing changes on the cluster or in the kubeconfig. Connections that you keep continue to work, but the app cannot refresh their keys.")
         }
-        .alert("The Keychain didn’t remove a connection", isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } })) {} message: { Text(problem ?? "") }
+        .alert("The Keychain did not remove a connection", isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } })) {} message: { Text(problem ?? "") }
     }
 
     private func selectFirst() { if selected == nil { app.editedCluster = app.clusters.first?.id } }
@@ -129,7 +129,7 @@ private struct ClusterEditor: View {
     }
 
     private func rename() {
-        do { try app.rename(cluster, to: cleanName); problem = nil } catch { problem = "The Keychain didn’t save the new name. \(error.localizedDescription)" }
+        do { try app.rename(cluster, to: cleanName); problem = nil } catch { problem = "The Keychain did not save the new name. \(error.localizedDescription)" }
     }
 
     private func change(to path: String) {
