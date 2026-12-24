@@ -80,7 +80,8 @@ struct Sidebar: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            list.padding(.top, 10)
+            // The first cluster is level with the path of the page, and its first connection with the title.
+            list.padding(.top, 14.5)
             Divider()
             addMenu
         }
@@ -115,7 +116,7 @@ struct Sidebar: View {
                             }
                         }
                     }
-                } header: { Text(group.name).font(.custom("RedHatText-SemiBold", size: 11.5)).foregroundStyle(Color(nsColor: PF.subtle)) }
+                } header: { Text(group.name).font(.custom("RedHatText-SemiBold", size: 11.5)).foregroundStyle(Color(nsColor: PF.subtle)).padding(.bottom, 9.5) }
             }
         }
         .scrollContentBackground(.hidden)
