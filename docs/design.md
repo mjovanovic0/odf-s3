@@ -1,8 +1,8 @@
-# S3 browser for macOS: design
+# ODF S3, an S3 browser for macOS: design
 
 Dec 24, 2026 · @Milan Jovanovic
 
-S3 is a native Mac app that browses any S3 server and sets up its own connections to OpenShift Data Foundation (ODF) from a kubeconfig. It works the same way for every user: Kubernetes and S3 permissions decide what each person can do, and the app explains anything they can’t.
+ODF S3 is a native Mac app that browses any S3 server and sets up its own connections to OpenShift Data Foundation (ODF) from a kubeconfig. It works the same way for every user: Kubernetes and S3 permissions decide what each person can do, and the app explains anything they can’t.
 
 ## Scope
 
@@ -159,7 +159,7 @@ The app and its extension are signed with Milan’s own Apple Developer account.
 
 S3 Files (`S3.app` 2026.48) works this way on macOS 15.2 and later. It ships a File Provider extension, a second extension for its Finder menu actions, a share extension, a widget and a background login item. It offers actions such as Browse, Copy Link and Request Upload. This app adds OpenShift discovery, several clusters and a request log.
 
-This app is meant to replace S3 Files, so it keeps the name S3. Until then, development builds are called S3 Dev, so that both can be installed and appear separately in Finder.
+This app is meant to replace S3 Files. It is called ODF S3, so that both can be installed and appear separately in Finder.
 
 ## Settings
 

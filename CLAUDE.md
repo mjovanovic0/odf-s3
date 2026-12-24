@@ -1,4 +1,4 @@
-# S3
+# ODF S3
 
 A native macOS app that browses any S3 server, finds S3 buckets on OpenShift Data Foundation (ODF) from a kubeconfig, and shows chosen buckets in Finder.
 
@@ -35,7 +35,7 @@ Suggested structure:
 | --- | --- |
 | `S3Core` (Swift package) | Connections, Keychain, HTTP client, certificates, S3 calls, request log |
 | `KubeCore` (Swift package) | Kubeconfig parsing, Kubernetes calls, ODF discovery, Route mapping |
-| `S3` (app) | Windows, sheets, Settings, previews |
+| `ODF S3` (app) | Windows, sheets, Settings, previews |
 | `S3Finder` (extension) | File Provider extension, using `S3Core` only |
 
 ## Look and feel
@@ -49,7 +49,7 @@ Not drawn yet: delete and overwrite confirmations, tag editing, upload progress.
 - **Clusters are read-only.** Only `get`, `list` and `auth can-i`. Never create, change or delete anything on a cluster.
 - **Never print secret values**, tokens or keys, in output, logs, tests or commits. Show key names only.
 - **Upload and delete only in a test bucket the user has named.** If no test bucket has been named, ask.
-- **Don't touch the installed `/Applications/S3.app`.** Development builds are called **S3 Dev**, with their own bundle ID.
+- **Don't touch the installed `/Applications/S3.app`.** It is a different app, S3 Files (`dk.andersborum.s3`).
 - Don't commit kubeconfigs, signing files or provisioning profiles.
 
 ## Milestones
@@ -67,7 +67,8 @@ Stop after each one, show what works, and wait for the user before starting the 
 
 Write unit tests for kubeconfig parsing, Route mapping, certificate decisions and file type detection. They need no cluster.
 
-## Ask the user before starting
+## Agreed with the user
 
-- The bundle ID and the Apple Developer team ID to use
-- Which bucket may be used for upload and delete tests
+- App name: **ODF S3**. There is no separate development build.
+- Bundle IDs: `net.jovanovich.odf-s3`, and `net.jovanovich.odf-s3.finder` for the Finder extension. Lowercase kebab-case.
+- Apple Developer team: `YL894YQUZQ`.
