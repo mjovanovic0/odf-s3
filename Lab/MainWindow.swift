@@ -17,16 +17,17 @@ struct MainWindow: View {
             } detail: {
                 BrowserView(browser: browser)
                     .inspector(isPresented: $browser.showsInspector) {
-                        InspectorView(browser: browser).inspectorColumnWidth(min: 220, ideal: 280, max: 480)
+                        InspectorView(browser: browser).patternFly().inspectorColumnWidth(min: 220, ideal: 280, max: 480)
                     }
             }
             if browser.showsLog {
                 Divider()
-                RequestLogView().frame(height: 200)
+                RequestLogView().patternFly().frame(height: 200)
             }
         }
         .frame(minWidth: 760, minHeight: 440)
-        .patternFly()
+        // Without the button style, which would draw a second outline in the glass of the toolbar.
+        .font(.body).tint(Color(nsColor: PF.brand))
         .focusedSceneValue(\.browser, browser)
         .sheet(item: $browser.sheet) { sheet in
             // A sheet does not take the button style of its window.
@@ -147,6 +148,7 @@ struct BrowserView: View {
                 } isTargeted: { browser.isDropTarget = $0 }
             TransferList(browser: browser)
         }
+        .patternFly()
         .background(Color(nsColor: PF.card)).clipShape(.rect(cornerRadius: PF.radius))
         .overlay { RoundedRectangle(cornerRadius: PF.radius).strokeBorder(Color(nsColor: PF.border), lineWidth: 1) }
         .padding([.horizontal, .bottom], 12).padding(.top, 4)
