@@ -8,11 +8,11 @@ The first version, 0.1.
 
 ### Added
 
-- Connections to any S3 server, with path-style and virtual-hosted addresses
-- Discovery of ODF buckets on OpenShift clusters from a kubeconfig, or from a folder with kubeconfigs
-- Object list as icons, list, columns or gallery, with a filter by prefix
-- Preview of text, structured data, tables, images, documents and archives
-- Upload, download, delete and tags, with a question before a delete or an overwrite
-- One location in Finder for all buckets, with reading and writing
-- Request log, with a copy as an AWS CLI command
-- Warnings for certificates that macOS does not trust
+- Connect to any S3 server, with the bucket in the path or in the host name.
+- Find ODF buckets on OpenShift clusters. Use one kubeconfig, or a folder that has many.
+- Show objects as icons, a list, columns or a gallery, and filter them by prefix.
+- Preview text, tables, images, documents and archives.
+- Upload, download, delete and tag objects. The app asks before it deletes or replaces one.
+- Read and change all your buckets in one Finder location.
+- See each request in a log, and copy it as an AWS CLI command.
+- Get a warning if macOS does not trust a certificate.

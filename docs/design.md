@@ -2,21 +2,22 @@
 
 Dec 24, 2026 · Milan Jovanovic
 
-ODF S3 is a native Mac app that browses any S3 server and sets up its own connections to OpenShift Data Foundation (ODF) from a kubeconfig. It works the same way for every user: Kubernetes and S3 permissions decide what each person can do, and the app explains anything they can’t.
+ODF S3 is a native Mac app that browses any S3 server. With a kubeconfig, it also sets up its own connections to OpenShift Data Foundation (ODF). It works the same way for every user. Kubernetes and S3 permissions decide what each person can do, and the app explains what they cannot do.
 
 ## Scope
 
-Version 1 takes a user from a kubeconfig to working with any ODF bucket they have access to, without copying a key by hand. It works equally well with S3 servers that have nothing to do with OpenShift.
+With version 1, a user only needs a kubeconfig. They can then use each ODF bucket that they have access to. They do not copy a key by hand. The app works equally well with S3 servers outside OpenShift.
 
 **In version 1**
 
 - Manual connections to any S3 server: endpoint, region, keys, path-style or virtual-hosted addressing
-- Several OpenShift clusters at once from kubeconfig files, with discovery on each of Multicloud Object Gateway (MCG) and Ceph RGW accounts and object bucket claims (OBCs)
+- Several OpenShift clusters at once, from kubeconfig files
+- Discovery on each cluster: Multicloud Object Gateway (MCG), Ceph RGW and object bucket claims (OBCs)
 - Browse, filter by prefix, inspect metadata and download
 - Preview files with the space bar, as in Finder
 - Show the saved buckets in Finder, under Locations
 - Upload, delete and edit tags
-- Open a bucket by name when the key may not list buckets
+- Open a bucket by name when the key cannot list buckets
 - Designed error, empty and loading states on every screen
 - Warnings for self-signed, expired and mismatched certificates, with the option to accept them
 - A request log of every S3 call
@@ -31,7 +32,7 @@ Version 1 takes a user from a kubeconfig to working with any ODF bucket they hav
 
 ## Architecture
 
-Every connection is an endpoint, keys and settings, saved in the macOS Keychain. It works the same way whether it was typed in or found on a cluster. OpenShift is contacted only to find connections and refresh their keys, and the app never changes anything there.
+Every connection is an endpoint, keys and settings, saved in the macOS Keychain. It works the same way if the user typed it or if the app found it on a cluster. The app uses OpenShift only to find connections and refresh their keys. It never changes anything there.
 
 ```
 OpenShift clusters (one or more)
@@ -49,33 +50,36 @@ OpenShift discovery      Manual entry
       S3 servers: MCG and RGW on ODF, AWS, MinIO, others
 ```
 
-It is written in Swift with SwiftUI and the AWS SDK for Swift. It calls the Kubernetes API directly, so it doesn’t depend on `oc` being installed.
+It is written in Swift with SwiftUI and the AWS SDK for Swift. It calls the Kubernetes API directly, so the user does not need `oc`.
 
 It is built with the macOS 27 SDK and needs macOS 27, so it runs on Apple silicon Macs only. There is no support for older versions.
 
 ## OpenShift connection
 
-The OpenShift integration finds the S3 buckets configured on ODF and fetches their connection details. After that, each one is an ordinary S3 connection and works without the cluster login. The user provides a kubeconfig, picks one or more contexts and chooses what to add.
+The OpenShift integration finds the S3 buckets configured on ODF and fetches their connection details. After that, each one is an ordinary S3 connection and works without the cluster login. The user gives the app a kubeconfig, picks one or more contexts and chooses what to add.
 
 ### Several clusters
 
 - The user can add any number of clusters, from one kubeconfig with several contexts or from several files. All of them can be open at once.
 - Clusters are independent. Expired credentials or an unreachable API affect only discovery and refresh on that cluster. Buckets already added keep working.
-- The user can rename a cluster, discover again or remove it. Removing it changes neither the kubeconfig nor the cluster, and the app asks whether to keep the connections it found.
+- The user can rename a cluster, discover again or remove it. This changes neither the kubeconfig nor the cluster. The app asks if it must keep the connections that it found.
 - The window always shows which cluster a bucket belongs to, because the same names often exist on test and production.
 - Two contexts for the same API URL and user become one cluster.
 
 ### Adding a cluster
 
 1. **Choose a kubeconfig.** The app suggests `~/.kube/config` and accepts any other file. It shows each context with its API URL and user.
-   The user can also point to a folder. The app then looks through it and its subfolders and recognizes kubeconfigs by their contents, whatever their names: first whether a file is text, then whether it is YAML, then whether it is a kubeconfig. It shows which file each context is in. If several files hold the same login, only the newest is shown.
+   
+   The user can also choose a folder. The app then looks in it and its subfolders. It knows a kubeconfig by its contents, so the name of the file is not important. It checks if a file is text, then if it is YAML, then if it is a kubeconfig.
+
+   It shows which file each context is in. If several files hold the same login, it shows only the newest.
 2. **Connect.** The app uses the context’s token, client certificate or credential command, and the certificate authority the file names. It asks before running a credential command for the first time.
 3. **Check for ODF.** Look for the NooBaa resource in `openshift-storage`.
-4. **Discover.** Read each source in the table below. If the user can’t list claims across the cluster, look in the projects they can open. A source they can’t read stays in the list with the missing permission.
-5. **Choose.** Show what was found and let the user pick what to add.
+4. **Discover.** Read each source in the table below. If the user cannot list claims across the cluster, look in the projects they can open. A source that they cannot read stays in the list with the missing permission.
+5. **Choose.** Show the results and let the user pick what to add.
 6. **Save.** Each chosen connection is saved with its endpoint and keys. If the keys change later, **Refresh from cluster** fetches the new ones.
 
-The app remembers where the kubeconfig is, not what is in it. It never edits the file, and reads it again when it changes. After an expired token, running `oc login` in a terminal is enough to discover or refresh again, provided it updates the same file.
+The app remembers where the kubeconfig is, not what is in it. It never edits the file, and reads it again when it changes. If a token expired, the user runs `oc login` in a terminal. If this updates the same file, the app can discover and refresh again.
 
 | Source | Where the credentials are | What it opens |
 | --- | --- | --- |
@@ -88,33 +92,34 @@ The app remembers where the kubeconfig is, not what is in it. It never edits the
 
 The app saves the external Route as the endpoint, over HTTPS.
 
-- A claim’s ConfigMap names an in-cluster host such as `s3.openshift-storage.svc`, which a Mac can’t reach. The app replaces it with the matching Route.
+- A claim’s ConfigMap names a host in the cluster, for example `s3.openshift-storage.svc`. A Mac cannot reach it. The app replaces it with the matching Route.
 - The `S3-ENDPOINTS` column of `oc get noobaa` shows a node IP and port. The app ignores it.
-- ODF 4.20 and later [can disable external MCG routes](https://docs.redhat.com/fr/documentation/red_hat_openshift_data_foundation/4.20/html/4.20_release_notes/enhancements). The app then lists the buckets, says that the cluster doesn’t expose S3 externally, and lets the user enter another endpoint.
+- ODF 4.20 and later [can disable external MCG routes](https://docs.redhat.com/en/documentation/red_hat_openshift_data_foundation/4.20/html/4.20_release_notes/enhancements). The app then lists the buckets and says that S3 is not available outside the cluster. The user can enter another endpoint.
 
 ### Reference cluster
 
 A read-only check of a real cluster with ODF 4.22 supports this design.
 
 - The MCG and RGW Routes answered from a Mac with valid TLS.
-- The cluster uses built-in OAuth, so kubeconfig tokens from `oc login` expire and need renewing.
+- The cluster uses built-in OAuth, so tokens from `oc login` expire and the user must log in again.
 - All claims use MCG and name the in-cluster host.
-- Most claims are in `openshift-storage`, where ordinary developers normally can’t read secrets.
+- Most claims are in `openshift-storage`, where ordinary developers usually cannot read secrets.
 
 ## Main window
 
 The window opens with only two parts: the sidebar and the object list. The inspector and request log are hidden until the user opens them, and all configuration is in Settings.
 
 - **Sidebar.** Connections grouped by cluster, with manual ones under Other. A **+** button at the bottom adds an OpenShift cluster or an S3 connection.
-- **Top of the page.** The path, then the name of the open bucket or folder with its server, and beside it View, Download and Upload.
+- **Top of the page.** The path, and below it the name of the open bucket or folder with its server. View, Download and Upload are beside the name.
 - **Toolbar.** Filter, and buttons for the inspector and request log.
-- **View.** Icons, List, Columns and Gallery, as in Finder, from the top of the page, the View menu or Cmd+1 to Cmd+4. The app remembers the choice. Columns opens each folder beside the one before it and shows the details of a selected object last. Gallery shows a large preview above a strip of objects. Icons show the file type, not the contents, because a thumbnail would mean downloading every object in view.
+- **View.** Icons, List, Columns and Gallery, as in Finder. The user changes it at the top of the page or in the View menu. Cmd+1 to Cmd+4 do the same. The app remembers the choice.
+- **Columns, Gallery and Icons.** Columns opens each folder beside the one before it and shows the details of a selected object last. Gallery shows a large preview above a strip of objects. Icons show the file type, not the contents. For a thumbnail, the app must download each object in view.
 - **Right-click menu.** Preview, Download, Copy key, Copy S3 URI, Edit tags and Delete.
 - **Object list.** Folders come from key prefixes. Pages load as the user scrolls, so a bucket with millions of keys opens as fast as a small one.
 - **Inspector.** Metadata, size, ETag, storage class and a small preview.
 - **Request log.** Operation, status, duration and error for each call, with a **Copy as AWS CLI** action that leaves the keys out.
 
-Adding a connection opens as a sheet over the main window: a form for manual ones, or the kubeconfig context picker and then the list of buckets found.
+A new connection opens as a sheet over the main window. For a manual one, this is a form. For a cluster, the user picks contexts and then buckets.
 
 These screens and the main error, empty and loading states are drawn in `docs/screens/`, with sample data.
 
@@ -140,30 +145,24 @@ Pressing Space on a selected object opens a preview, as in Finder. Space or Esca
 
 ## Finder integration
 
-All saved buckets appear in Finder, in one location named ODF S3, and open in any Mac app. One switch in Settings hides the location.
+Finder shows all saved buckets in one location named ODF S3. The files open in any Mac app. One switch in Settings hides the location.
 
 - **Layout.** The first level lists the clusters, and each cluster lists its buckets as folders. So two buckets with the same name stay apart. Connections added by hand are in a folder named "Other". A connection that opens several buckets is a folder that holds them. Files can go only into a bucket.
-- **On demand.** Files show a cloud icon and download when opened. Pressing Space uses the normal Finder preview. macOS removes old copies when the disk fills up.
+- **On demand.** Files show a cloud icon and download when the user opens them. Pressing Space uses the normal Finder preview. macOS removes old copies when the disk fills up.
 - **Changes.** Finder can change what the keys can change, as the app can. Finder asks before a delete, because S3 has no Trash. It does not ask before a move or a new name.
 - **Right-click menu.** Show in app, Copy S3 URI and Refresh.
 - **Fresh listings.** S3 sends the app no change notices. Open folders are checked regularly, and Refresh checks at once.
 - **Renaming.** S3 has no rename, so renaming a folder copies and deletes every object in it. The app refuses this above 1,000 objects. The same limit applies to deleting a folder in Finder.
-- **Conflicts.** Finder never replaces or deletes a version that the user did not see. If an object changed on the server meanwhile, both versions stay, and the user’s file gets "(conflict)" in its name.
-- **Errors.** Rejected keys and missing permissions show in Finder with a button that opens the app at the matching error screen. macOS shows this button for all of ODF S3 and names it "Sign In…". The other buckets keep working.
+- **Conflicts.** Finder never replaces or deletes a version that the user did not see. If an object changed on the server at the same time, both versions stay. The user’s file gets "(conflict)" in its name.
+- **Errors.** Finder shows rejected keys and missing permissions, with a button. The button opens the app at the correct error screen. In Finder, macOS shows this button for all of ODF S3 and names it "Sign In…". The other buckets keep working.
 
 ### How it is built
 
-macOS provides this through a [File Provider extension](https://developer.apple.com/documentation/fileprovider/replicated-file-provider-extension.md), a separate process that works when the app window is closed. It reads the saved connections from a Keychain group shared with the app and talks to the S3 server directly. It never uses the kubeconfig.
+For this, macOS has the [File Provider extension](https://developer.apple.com/documentation/fileprovider/replicated-file-provider-extension.md), a separate process that works when the app window is closed. It reads the saved connections from a Keychain group that it shares with the app. It speaks to the S3 server directly. It never uses the kubeconfig.
 
 Files opened through Finder stay on the Mac as local copies until macOS or the user removes them. The switch in Settings removes them.
 
-The app and its extensions are signed with one Apple Developer account. The shared Keychain group is tied to that account, so moving to another account later would mean adding the connections again.
-
-### Reference app
-
-S3 Files (`S3.app` 2026.48) works this way on macOS 15.2 and later. It ships a File Provider extension, a second extension for its Finder menu actions, a share extension, a widget and a background login item. It offers actions such as Browse, Copy Link and Request Upload. This app adds OpenShift discovery, several clusters and a request log.
-
-This app is meant to replace S3 Files. It is called ODF S3, so that both can be installed and appear separately in Finder.
+The app and its extensions are signed with one Apple Developer account. The shared Keychain group belongs to that account. So after a move to another account the user must add the connections again.
 
 ## Settings
 
@@ -174,11 +173,11 @@ Settings opens with Cmd+, and holds everything the user sets once. Adding a conn
 | General | Which panels open by default, preview download limit |
 | Connections | Name, endpoint, keys, region, addressing, accepted certificate, test and remove |
 | Clusters | Kubeconfig file, context, finding more buckets, remove |
-| Finder | Whether the buckets appear in Finder. Replaces the table in screen 09 |
+| Finder | A switch that shows the buckets in Finder. Replaces the table in screen 09 |
 
 ## Error, empty and loading states
 
-Every screen has a designed state for loading, nothing to show and failure. Each error says what happened, why, and what the user can do next.
+Every screen has a designed state for loading, nothing to show and failure. Each error says what is wrong, why, and what the user can do next.
 
 ### Errors
 
@@ -195,11 +194,11 @@ Every screen has a designed state for loading, nothing to show and failure. Each
 | Clock differs too much | This Mac’s clock does not match the server’s | Open Date & Time settings |
 | S3 denies one action | These keys cannot *action* in *bucket* | Open bucket by name, for listing |
 | Upload or delete partly fails | *n* of *total* failed, listed by key | Retry failed items |
-| Kubeconfig missing or unreadable | The file path, and whether it is missing, blocked or invalid at a given line | Choose another file |
+| Kubeconfig missing or unreadable | The file path, and the problem: missing, blocked or not valid at a line | Choose another file |
 
 - **Partial results stay visible.** One failed source or page never blanks the rest of the screen.
-- **Errors appear where they happened.** A failed preview shows in the inspector. Dialogs are kept for decisions.
-- **Details are one click away.** S3 error code, HTTP status and request ID can be copied, never with keys or tokens.
+- **Each error shows at its own place.** A failed preview shows in the inspector. Dialogs are only for decisions.
+- **Details are one click away.** The user can copy the S3 error code, HTTP status and request ID. Keys and tokens are never in the copy.
 - **Retries are quiet and limited.** Throttling and dropped connections are retried automatically. Permission errors are not.
 
 ### Empty
@@ -216,9 +215,9 @@ An empty bucket and a denied listing never look alike.
 
 ### Loading
 
-- Under 0.3 seconds, nothing changes, so fast calls don’t flicker.
+- Under 0.3 seconds, nothing changes, so fast calls do not flicker.
 - After that, placeholder rows keep the layout still.
-- After 5 seconds, the screen names what it is waiting for and offers Cancel.
+- After 5 seconds, the screen names the server that did not answer yet, and offers Cancel.
 - Discovery fills in source by source. Transfers show bytes done and time left.
 
 ## Security and safety
@@ -226,12 +225,12 @@ An empty bucket and a denied listing never look alike.
 The app has no roles of its own. It tries what the user asks, and the cluster or S3 server decides. Because some connections reach production data, it asks before anything is lost.
 
 - **Overwrites.** Uploading over an existing object asks first and names the object. Uploads of new objects start at once. If you quit the app, it stops the transfers and removes the parts of unfinished uploads from the server.
-- **Deletes.** A confirmation names the bucket and object count, and says whether versioning allows recovery. To delete a folder, the user types its name. To delete more than 100 selected objects, or several folders, the user types the bucket’s name. The app deletes only the objects it counted for the question.
-- **Stored secrets.** All S3 keys go in the macOS Keychain, whether typed in or found on a cluster. Only the app and its Finder extension can read them. OpenShift credentials stay in the user’s kubeconfig and are never copied.
-- **Clear labels.** Each connection shows whether it opens one bucket or all buckets.
-- **Internal accounts hidden.** Discovery leaves out system RGW users such as `noobaa-ceph-objectstore-user`. It appears to own MCG’s backing storage, where a change could corrupt MCG buckets.
+- **Deletes.** A question names the bucket and the number of objects. It also says if the bucket keeps old versions. To delete a folder, the user types its name. To delete more than 100 selected objects, or several folders, the user types the bucket’s name. The app deletes only the objects it counted for the question.
+- **Stored secrets.** All S3 keys go in the macOS Keychain, from the user or from a cluster. Only the app and its Finder extension can read them. OpenShift credentials stay in the user’s kubeconfig and are never copied.
+- **Clear labels.** Each connection shows if it opens one bucket or all buckets.
+- **Internal accounts hidden.** Discovery leaves out system RGW users, for example `noobaa-ceph-objectstore-user`. This one seems to own the storage behind MCG, and a change there can damage MCG buckets.
 - **TLS.** Certificates that macOS or the kubeconfig trusts connect silently. Any other certificate stops the connection until the user decides, as described under Certificates.
-- **Logs.** Keys, tokens and signatures never appear in the request log.
+- **Logs.** Keys, tokens and signatures are never in the request log.
 
 ### Certificates
 
@@ -239,10 +238,10 @@ Self-signed and expired certificates are common in labs, so the user can accept 
 
 | Problem | Warning | Choices |
 | --- | --- | --- |
-| Self-signed or unknown issuer | This Mac doesn’t trust the certificate, with its issuer, dates and fingerprint | Cancel, Connect once, Always trust this certificate |
+| Self-signed or unknown issuer | This Mac does not trust the certificate, with its issuer, dates and fingerprint | Cancel, Connect once, Always trust this certificate |
 | Expired or not yet valid | The certificate expired on *date* | Cancel, Connect anyway |
 | Issued for another host | The certificate is for *name*, not *host* | Cancel, Connect anyway |
-| Changed since it was accepted | The certificate is not the one accepted earlier, with both fingerprints | Cancel, Review new certificate |
+| Not the certificate that the user accepted | The certificate is not the one accepted earlier, with both fingerprints | Cancel, Review new certificate |
 
 - No request, and so no key or token, is sent until the user decides.
 - Acceptance covers one certificate on one host, identified by its SHA-256 fingerprint. It never turns verification off for the whole connection.
@@ -257,15 +256,15 @@ Servers differ enough that each connection keeps its own compatibility settings,
 | Difference | Handling |
 | --- | --- |
 | Bucket in the path or in the hostname | Path-style by default for custom endpoints, virtual-hosted for AWS |
-| Key may not list buckets | Offer “Open bucket by name” and remember it |
-| Upload checksums | Add them only when required, for servers that reject them |
-| Unsupported features | Hide the panel and say the server doesn’t support it |
+| Key cannot list buckets | Offer “Open bucket by name” and remember it |
+| Upload checksums | Add them only when necessary, because some servers reject them |
+| Unsupported features | Hide the panel and say that the server does not support it |
 
-Checksums need testing before uploads ship. The AWS SDK for Swift [adds a CRC32 to uploads by default](https://docs.aws.amazon.com/zh_cn/sdk-for-swift/latest/developer-guide/s3-checksums.html), and the same default in boto3 [broke uploads to Ceph RGW](https://bugzilla.redhat.com/show_bug.cgi?id=2394196).
+Checksums need testing before uploads ship. The AWS SDK for Swift [adds a CRC32 to uploads by default](https://docs.aws.amazon.com/sdk-for-swift/latest/developer-guide/s3-checksums.html). The same default in boto3 [broke uploads to Ceph RGW](https://bugzilla.redhat.com/show_bug.cgi?id=2394196).
 
 ## Build order
 
-All four steps are version 1. Each leaves an app that can be used while the next is built.
+All four steps are version 1. After each step, the app is ready to use.
 
 1. **Browse.** Manual connections, object list, preview, download and request log, with the shared error, empty and loading components.
 2. **Connect to OpenShift.** Kubeconfig contexts, several clusters, MCG and RGW discovery, Route mapping and permission errors.
@@ -274,15 +273,15 @@ All four steps are version 1. Each leaves an app that can be used while the next
 
 ## Before coding
 
-The design holds up in Swift. Documentation, the AWS SDK source code and a comparable open project answer the main technical questions, and three short checks on a Mac remain.
+The design holds up in Swift. The documentation, the source of the AWS SDK and a similar open project answer the main technical questions. Three short checks on a Mac remain.
 
 | Question | Answer | Decision |
 | --- | --- | --- |
 | Can the AWS SDK for Swift use MCG and other servers? | Yes. Endpoint and path-style addressing are client settings. | Use the SDK |
-| Will upload checksums break RGW? | They can, but `requestChecksumCalculation` turns the default off. | Send checksums only when required, except on AWS |
-| Can the user accept one untrusted certificate? | Not with the SDK’s own HTTP client, which accepts only a certificate file shipped inside the app. The SDK does allow a different HTTP client. | Write one small HTTP client that checks fingerprints, and use it for S3 and Kubernetes |
+| Will upload checksums break RGW? | They can, but `requestChecksumCalculation` turns the default off. | Send checksums only when necessary, except on AWS |
+| Can the user accept one untrusted certificate? | Not with the SDK’s own HTTP client, which accepts only a certificate file inside the app. But the app can give the SDK a different HTTP client. | Write one small HTTP client that checks fingerprints, and use it for S3 and Kubernetes |
 | Can a Finder extension share keys with the app and call the server itself? | Yes. [OneLake Explorer](https://ofem.debruyn.dev/file-provider/) works this way, with a shared Keychain group. | Build it the same way |
-| Can it be shipped outside the App Store? | Yes, signed with a Developer ID and notarized. The shared Keychain group [needs a provisioning profile](https://developer.apple.com/documentation/xcode/creating-distribution-signed-code-for-the-mac). | Ship outside the App Store |
+| Can we ship it outside the App Store? | Yes, signed with a Developer ID and notarized. The shared Keychain group [needs a provisioning profile](https://developer.apple.com/documentation/xcode/creating-distribution-signed-code-for-the-mac). | Ship outside the App Store |
 | Will very large buckets scroll smoothly? | S3 returns at most 1,000 keys a page, so the list has to load as it scrolls. | Use the native AppKit table, not a SwiftUI list |
 
 ### Checks left for the first days of building

@@ -3,7 +3,7 @@
 
 usage: check-copy.py [--list]
 
-Covers string literals in the app and the core, and the screens in docs/screens/*.html. --list prints every text with its scores.
+Covers string literals in the app and the core, the screens in docs/screens/*.html, and the public documents in DOCUMENTS. --list prints every text with its scores.
 It tests the rules of ASD-STE100 that a script can test. The STE dictionary is not included, only WORDS below.
 """
 import html, pathlib, re, sys
@@ -13,6 +13,8 @@ MAX_WORDS = 20          # STE: 20 words in an instruction, 25 in a description. 
 MAX_SENTENCES = 6       # STE: six sentences in a paragraph.
 MAX_GRADE, MIN_EASE = 8.0, 60.0   # for all texts together
 MAX_GRADE_ONE = 10.0    # for one text of at least ten words, without technical names
+# Read by anybody who finds the project. Each one must pass the total on its own.
+DOCUMENTS = ["README.md", "CONTRIBUTING.md", "SECURITY.md", "CHANGELOG.md", "docs/design.md"]
 
 # STE allows technical names. They are one easy word in the score of a single text, and count as they are in the total.
 NAMES = {w for w in """administrator bucket buckets certificate certificates cluster clusters connection connections context contexts
@@ -121,6 +123,38 @@ def texts():
                     yield f"{path.relative_to(root)}:{number}", text
 
 
+def document(path):
+    """(line, text) of each paragraph, list item and table cell. Code blocks and link targets are left out."""
+    is_code, start, parts = False, 0, []
+
+    def clean(text):
+        text = re.sub(r"!?\[([^\]]*)\]\([^)]*\)", r"\1", text)
+        text = re.sub(r"`[^`]*`", "name", text)
+        return " ".join(html.unescape(re.sub(r"<[^>]+>|\*\*|(?<!\w)\*|\*(?!\w)", "", text)).split())
+
+    for number, line in enumerate(path.read_text().split("\n") + [""], 1):
+        text = line.strip()
+        is_fence = text.startswith("```")
+        is_new = is_fence or is_code or not text or re.match(r"#|[-*] |\d+\. |\||<", text)
+        if is_new and parts:
+            yield start, clean(" ".join(parts))
+            parts = []
+        if is_fence:
+            is_code = not is_code
+        elif not text or is_code or re.fullmatch(r"[|\s:-]+", text):
+            continue
+        elif text.startswith("|"):
+            for cell in text.strip("|").split("|"):
+                yield number, clean(cell)
+        elif text.startswith("<"):
+            for alt in re.findall(r'alt="([^"]*)"', text):
+                yield number, alt
+        else:
+            if not parts:
+                start = number
+            parts.append(re.sub(r"^(?:#+|[-*]|\d+\.)\s+(?:\[[ x]\]\s+)?", "", text))
+
+
 def words(text):
     # A path, key or address is one name, whatever is in it.
     text = re.sub(r"\S*(?:/|\w\.\w|_)\S*", "name", text)
@@ -166,16 +200,27 @@ def problems(text):
         yield f"grade {grade:.1f}"
 
 
-found, bad, groups = list(dict.fromkeys(texts())), 0, []
-for place, text in found:
-    issues = list(problems(text))
-    if len(words(text)) >= 4:
-        groups.append(measure(text))
-    if "--list" in sys.argv:
-        print(f"{place}\t{text}")
-    if issues:
-        bad += 1
-        print(f"{place}\n    {text}\n    -> {'; '.join(issues)}")
-ease, grade = score(groups)
-print(f"{len(found)} texts. Flesch reading ease {ease:.0f} (at least {MIN_EASE:.0f}), Flesch-Kincaid grade {grade:.1f} (at most {MAX_GRADE:.0f}). {bad} texts to change.")
-sys.exit(bool(bad) or ease < MIN_EASE or grade > MAX_GRADE)
+def check(found):
+    """Prints the texts to change. Returns how many, and the measures of all."""
+    bad, groups = 0, []
+    for place, text in found:
+        issues = list(problems(text))
+        if len(words(text)) >= 4:
+            groups.append(measure(text))
+        if "--list" in sys.argv:
+            print(f"{place}\t{text}")
+        if issues:
+            bad += 1
+            print(f"{place}\n    {text}\n    -> {'; '.join(issues)}")
+    return bad, groups
+
+
+failed = False
+sources = [("App", list(dict.fromkeys(texts())))]
+sources += [(name, [(f"{name}:{line}", text) for line, text in document(root / name) if len(words(text)) >= 3]) for name in DOCUMENTS]
+for name, found in sources:
+    bad, groups = check(found)
+    ease, grade = score(groups)
+    print(f"{name}: {len(found)} texts. Flesch reading ease {ease:.0f} (at least {MIN_EASE:.0f}), Flesch-Kincaid grade {grade:.1f} (at most {MAX_GRADE:.0f}). {bad} texts to change.")
+    failed = failed or bool(bad) or ease < MIN_EASE or grade > MAX_GRADE
+sys.exit(failed)

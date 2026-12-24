@@ -8,7 +8,7 @@ Do not open a public issue. Use [Report a vulnerability](https://github.com/mjov
 
 Tell us:
 
-- what happens, and what you expected
+- what you saw, and what you expected
 - the steps to see the problem
 - the version of the app and of macOS
 

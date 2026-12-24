@@ -1,6 +1,6 @@
 # ODF S3
 
-A native macOS app for S3. It browses any S3 server, finds the buckets on OpenShift Data Foundation (ODF) for you, and shows them in Finder.
+A native macOS app for S3. It works with any S3 server and shows your buckets in Finder. It can also find the buckets on OpenShift Data Foundation (ODF) for you.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/main-dark.png">
@@ -36,7 +36,7 @@ These parts have no test on a real server yet: Ceph RGW, AWS, and cluster accoun
 - A Mac with Apple silicon and macOS 27
 - Xcode with the macOS 27 SDK
 - [XcodeGen](https://github.com/yonaskolb/XcodeGen): `brew install xcodegen`
-- An Apple Developer account. The app and its Finder extension share a Keychain group, and macOS allows this only for a signed app.
+- An Apple Developer account. The app and its Finder extension share a Keychain group. For this, macOS needs a signed app.
 
 ## Build
 

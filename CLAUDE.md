@@ -47,7 +47,7 @@ The four cores are modules of one package, `Core`, so the AWS SDK is built once.
 | --- | --- |
 | `Scripts/build.sh` | Generates the Xcode project and builds the app |
 | `Scripts/demo.sh` | Runs the app against a stand-in S3 server and OpenShift API with made-up data, without the Keychain |
-| `Scripts/check-copy.py` | Checks the text in the app against the rules below |
+| `Scripts/check-copy.py` | Checks the text in the app and in the public documents against the rules below |
 | `Scripts/check-finder.sh` | Checks a location in Finder with the real system and a stand-in server. Uses the Keychain, and removes what it adds. Build first. |
 | `cd Core && swift test` | Unit tests |
 | `Core/Scripts/check-browse.sh`, `check-discovery.sh`, `check-local.sh` | Checks against local servers. Run `swift build` in `Core` first. |
@@ -65,6 +65,7 @@ This applies to every text a user can see: labels, messages, errors, help tags, 
 - Use technical names as they are: bucket, kubeconfig, Route, claim, certificate.
 - Exception: a label for work in progress can use the -ing form, as macOS does. Example: "Uploading 12 files".
 - Readability of all texts together: Flesch reading ease at least 60, Flesch–Kincaid grade at most 8. One text of ten or more words: grade at most 10, with technical names not counted as difficult.
+- The public documents (README, CONTRIBUTING, SECURITY, CHANGELOG and the design) follow the same rules and limits, each on its own.
 - Run `Scripts/check-copy.py` after each change to a text. It must pass before a commit. It does not contain the STE dictionary, so also read the text yourself.
 
 The wording in `docs/screens/source/` is older than this rule. Where they differ, this rule wins.

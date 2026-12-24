@@ -23,7 +23,7 @@ Run these checks. They need no real server.
 | --- | --- |
 | `cd Core && swift test` | Unit tests |
 | `Core/Scripts/check-browse.sh`, `check-discovery.sh`, `check-local.sh` | S3, discovery and certificates, against local servers. Run `swift build` in `Core` first. |
-| `Scripts/check-copy.py` | The text in the app |
+| `Scripts/check-copy.py` | The text in the app and in these documents |
 | `Scripts/check-finder.sh` | The Finder location. It uses your Keychain, and removes what it adds. Build the app first. |
 
 ## Rules
@@ -31,7 +31,7 @@ Run these checks. They need no real server.
 - Never write to a cluster. The app only reads.
 - Never print keys, tokens or other secrets. Do not commit kubeconfigs or signing files.
 - Test uploads and deletes only in a bucket that you made for tests.
-- Write text in the app in Simplified Technical English (ASD-STE100): short sentences, simple tenses and no contractions.
+- Write all text in Simplified Technical English (ASD-STE100): short sentences, simple tenses and no contractions.
 - Use [Conventional Commits](https://www.conventionalcommits.org) for commit messages, for example `fix: keep the selection after a reload`.
 
 [CLAUDE.md](CLAUDE.md) has the full list of rules and decisions.
