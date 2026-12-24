@@ -438,12 +438,16 @@ let arguments = Array(CommandLine.arguments.dropFirst())
 switch (arguments.first, arguments.count) {
 case ("local", 3): try await local(URL(filePath: arguments[1]), Int(arguments[2])!)
 case ("cluster", 5): try await cluster(arguments[1], arguments[2], arguments[3], arguments[4])
+case ("find", 2):
+    // Counts and time only.
+    let start = ContinuousClock.now, result = try await KubeconfigSearch.run(in: URL(filePath: arguments[1]))
+    print("\(result.progress.checked) files checked, \(result.progress.kubeconfigs) kubeconfigs, \(start.duration(to: .now))")
 case ("discover", 3): try await discover(arguments[1], arguments[2])
 case ("discover-local", 3): try await discoverLocal(Int(arguments[1])!, arguments[2])
 case ("browse", 2): try await browse(Int(arguments[1])!)
 case ("s3", 3): try await s3(arguments[1], arguments[2])
 default:
-    print("usage: Checks local DIR PORT | cluster KUBECONFIG CONTEXT OC SCRIPT | s3 KUBECONFIG CONTEXT | browse PORT | discover KUBECONFIG CONTEXT | discover-local PORT REQUESTS")
+    print("usage: Checks local DIR PORT | cluster KUBECONFIG CONTEXT OC SCRIPT | s3 KUBECONFIG CONTEXT | browse PORT | discover KUBECONFIG CONTEXT | discover-local PORT REQUESTS | find FOLDER")
     exit(2)
 }
 print(failures == 0 ? "All passed" : "\(failures) failed")

@@ -145,6 +145,13 @@ public struct Kubeconfig: Sendable {
         return found.sorted { order[$0.context, default: 0] < order[$1.context, default: 0] }
     }
 
+    /// False after `oc logout`, or when the user entry is missing.
+    func hasLogin(_ context: String) -> Bool {
+        guard let login = try? login(for: self.context(named: context)) else { return false }
+        if case .none = login { return false }
+        return true
+    }
+
     /// `oc login` names users like "jdoe/api-cluster-a-example-com:6443".
     static func userName(_ name: String) -> String { name.split(separator: "/").first.map(String.init) ?? name }
 

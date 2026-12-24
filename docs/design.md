@@ -68,6 +68,7 @@ The OpenShift integration finds the S3 buckets configured on ODF and fetches the
 ### Adding a cluster
 
 1. **Choose a kubeconfig.** The app suggests `~/.kube/config` and accepts any other file. It shows each context with its API URL and user.
+   The user can also point to a folder. The app then looks through it and its subfolders and recognizes kubeconfigs by their contents, whatever their names: first whether a file is text, then whether it is YAML, then whether it is a kubeconfig. It shows which file each context is in. If several files hold the same login, only the newest is shown.
 2. **Connect.** The app uses the context’s token, client certificate or credential command, and the certificate authority the file names. It asks before running a credential command for the first time.
 3. **Check for ODF.** Look for the NooBaa resource in `openshift-storage`.
 4. **Discover.** Read each source in the table below. If the user can’t list claims across the cluster, look in the projects they can open. A source they can’t read stays in the list with the missing permission.

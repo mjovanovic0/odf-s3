@@ -137,7 +137,9 @@ struct BrowserCommands: Commands {
         }
         if let contexts = options["--contexts"] {
             try? await Task.sleep(for: .milliseconds(400))
-            adding?.chosen = Set(contexts)
+            if let folder = options["--folder"]?.first { adding?.pick(folder) }
+            while adding?.isSearching == true { try? await Task.sleep(for: .milliseconds(50)) }
+            adding?.choose(contexts)
             if options["--connect"] != nil { adding?.connect() }
         }
         if let choices = options["--choose"] { adding?.search?.chosen = Set(choices) }
