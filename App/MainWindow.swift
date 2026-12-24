@@ -1,3 +1,4 @@
+import FinderCore
 import S3Core
 import SwiftUI
 
@@ -50,12 +51,16 @@ struct MainWindow: View {
             }
         }
         .onChange(of: app.transfers.lastChange) { if let change = app.transfers.lastChange { browser.contentsChanged(change) } }
+        // A link from Finder uses a window that is open.
+        .handlesExternalEvents(preferring: ["show"], allowing: ["show"])
+        .onOpenURL { if let link = AppLink($0) { browser.show(link) } }
         .onChange(of: browser.connection) { old, _ in browser.connectionsChanged(from: old) }
         .task {
             guard browser.connectionID == nil else { return }
             #if DEBUG
             if DemoScript.run(browser, openSettings: openSettings) { return }
             #endif
+            // A link can arrive first.
             if let first = app.groups.first?.connections.first { browser.open(first.id) }
         }
     }

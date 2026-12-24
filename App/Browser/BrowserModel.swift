@@ -1,4 +1,5 @@
 import Observation
+import FinderCore
 import S3Core
 import SwiftUI
 
@@ -221,6 +222,32 @@ final class BrowserModel {
     func cancelLoading() { listing.cancelLoading() }
 
     // MARK: Actions
+
+    /// Opens what a link from Finder names, and selects the object.
+    func show(_ link: AppLink) {
+        switch link {
+        case .location(let name): if let first = app.connections.first(where: { $0.isInFinder && $0.finderLocation == name }) { open(first.id) }
+        case .place(let id, let bucket, let key):
+            guard let connection = app.connection(id) else { return }
+            open(id)
+            guard let bucket, connection.bucket == nil || connection.bucket == bucket else { return }
+            let folder = key.lastIndex(of: "/").map { String(key[...$0]) } ?? ""
+            go(to: bucket, prefix: folder)
+            guard folder != key else { return }
+            let opened = listing
+            Task {
+                while opened.isLoading { try? await Task.sleep(for: .milliseconds(50)) }
+                guard listing === opened, listing.isAt(id, bucket, folder) else { return }
+                // In a large folder, the filter finds an object that is not in the first page.
+                if !rows.contains(where: { $0.id == key }), hasMore {
+                    filter = String(key.dropFirst(folder.count))
+                    try? await Task.sleep(for: .milliseconds(400))
+                    while opened.isLoading { try? await Task.sleep(for: .milliseconds(50)) }
+                }
+                if listing.isAt(id, bucket, folder), rows.contains(where: { $0.id == key }) { selection = [key] }
+            }
+        }
+    }
 
     func accept(_ problem: CertificateProblem, always: Bool) {
         guard let connection else { return }

@@ -23,7 +23,9 @@ targets:
       - {package: Core, product: S3Core}
       - {package: Core, product: KubeCore}
       - {package: Core, product: PreviewCore}
+      - {package: Core, product: FinderCore}
       - target: S3Finder
+      - target: S3FinderUI
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: net.jovanovich.odf-s3
@@ -36,8 +38,11 @@ targets:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         KeychainGroup: $(AppIdentifierPrefix)net.jovanovich.odf-s3
+        AppGroup: $(TeamIdentifierPrefix)net.jovanovich.odf-s3
         # The app checks certificates itself, and servers without TLS are allowed.
         NSAppTransportSecurity: {NSAllowsArbitraryLoads: true}
+        # Finder opens the app at a place through this link.
+        CFBundleURLTypes: [{CFBundleURLName: net.jovanovich.odf-s3, CFBundleURLSchemes: [odf-s3], CFBundleTypeRole: Viewer}]
     entitlements:
       path: App/App.entitlements
       properties:
@@ -49,6 +54,7 @@ targets:
     sources: [Finder]
     dependencies:
       - {package: Core, product: S3Core}
+      - {package: Core, product: FinderCore}
       - sdk: FileProvider.framework
     settings:
       base:
@@ -59,11 +65,22 @@ targets:
       properties:
         <<: *shared
         CFBundleDisplayName: ODF S3
+        CFBundleURLTypes: []
         NSExtension:
           NSExtensionPointIdentifier: com.apple.fileprovider-nonui
           NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).FinderExtension
           NSExtensionFileProviderDocumentGroup: $(TeamIdentifierPrefix)net.jovanovich.odf-s3
           NSExtensionFileProviderSupportsEnumeration: true
+          NSExtensionFileProviderActions:
+            - NSExtensionFileProviderActionIdentifier: net.jovanovich.odf-s3.show
+              NSExtensionFileProviderActionName: Show in ODF S3
+              NSExtensionFileProviderActionActivationRule: fileproviderItems.@count == 1
+            - NSExtensionFileProviderActionIdentifier: net.jovanovich.odf-s3.copy-uri
+              NSExtensionFileProviderActionName: Copy S3 URI
+              NSExtensionFileProviderActionActivationRule: SUBQUERY(fileproviderItems, $item, $item.userInfo.hasURI == 1).@count == fileproviderItems.@count
+            - NSExtensionFileProviderActionIdentifier: net.jovanovich.odf-s3.refresh
+              NSExtensionFileProviderActionName: Refresh
+              NSExtensionFileProviderActionActivationRule: fileproviderItems.@count == 1 AND SUBQUERY(fileproviderItems, $item, $item.userInfo.isFolder == 1).@count == 1
     entitlements:
       path: Finder/Finder.entitlements
       properties:
@@ -71,3 +88,27 @@ targets:
         com.apple.security.network.client: true
         com.apple.security.application-groups: [$(TeamIdentifierPrefix)net.jovanovich.odf-s3]
         keychain-access-groups: [$(AppIdentifierPrefix)net.jovanovich.odf-s3]
+  S3FinderUI:
+    type: app-extension
+    platform: macOS
+    sources: [FinderUI]
+    dependencies:
+      - sdk: FileProviderUI.framework
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: net.jovanovich.odf-s3.finder-ui
+        PRODUCT_NAME: S3FinderUI
+    info:
+      path: FinderUI/Info.plist
+      properties:
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleDisplayName: ODF S3
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.fileprovider-actionsui
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).ErrorViewController
+          NSExtensionFileProviderActions: []
+    entitlements:
+      path: FinderUI/FinderUI.entitlements
+      properties:
+        com.apple.security.app-sandbox: true

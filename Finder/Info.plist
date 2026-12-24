@@ -2,6 +2,8 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>AppGroup</key>
+	<string>$(TeamIdentifierPrefix)net.jovanovich.odf-s3</string>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
@@ -18,6 +20,8 @@
 	<string>XPC!</string>
 	<key>CFBundleShortVersionString</key>
 	<string>$(MARKETING_VERSION)</string>
+	<key>CFBundleURLTypes</key>
+	<array/>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>KeychainGroup</key>
@@ -29,6 +33,33 @@
 	</dict>
 	<key>NSExtension</key>
 	<dict>
+		<key>NSExtensionFileProviderActions</key>
+		<array>
+			<dict>
+				<key>NSExtensionFileProviderActionActivationRule</key>
+				<string>fileproviderItems.@count == 1</string>
+				<key>NSExtensionFileProviderActionIdentifier</key>
+				<string>net.jovanovich.odf-s3.show</string>
+				<key>NSExtensionFileProviderActionName</key>
+				<string>Show in ODF S3</string>
+			</dict>
+			<dict>
+				<key>NSExtensionFileProviderActionActivationRule</key>
+				<string>SUBQUERY(fileproviderItems, $item, $item.userInfo.hasURI == 1).@count == fileproviderItems.@count</string>
+				<key>NSExtensionFileProviderActionIdentifier</key>
+				<string>net.jovanovich.odf-s3.copy-uri</string>
+				<key>NSExtensionFileProviderActionName</key>
+				<string>Copy S3 URI</string>
+			</dict>
+			<dict>
+				<key>NSExtensionFileProviderActionActivationRule</key>
+				<string>fileproviderItems.@count == 1 AND SUBQUERY(fileproviderItems, $item, $item.userInfo.isFolder == 1).@count == 1</string>
+				<key>NSExtensionFileProviderActionIdentifier</key>
+				<string>net.jovanovich.odf-s3.refresh</string>
+				<key>NSExtensionFileProviderActionName</key>
+				<string>Refresh</string>
+			</dict>
+		</array>
 		<key>NSExtensionFileProviderDocumentGroup</key>
 		<string>$(TeamIdentifierPrefix)net.jovanovich.odf-s3</string>
 		<key>NSExtensionFileProviderSupportsEnumeration</key>

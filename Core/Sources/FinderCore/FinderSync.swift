@@ -323,7 +323,7 @@ public actor FinderSync {
 
     /// The keys in a folder. Stops as soon as there are more than `limit`.
     private func objects(_ service: S3Service, _ bucket: String, _ prefix: String, limit: Int, orElse problem: FinderProblem) async throws -> [String] {
-        precondition(prefix.hasSuffix("/"), "An empty prefix would be the whole bucket.")
+        precondition(prefix.hasSuffix("/"), "An empty prefix is the whole bucket.")
         let keys = Collected<String>()
         try await service.listAll(bucket: bucket, prefix: prefix) { page in
             if await keys.add(page.map(\.key)) > limit { throw problem }

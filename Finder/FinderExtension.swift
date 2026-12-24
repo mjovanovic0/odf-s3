@@ -1,32 +1,35 @@
+import AppKit
 import FileProvider
-import Foundation
+import FinderCore
 import os
 import S3Core
 
-/// Shows saved connections in Finder, read-only. Runs without the app and talks to S3 directly.
-final class FinderExtension: NSObject, NSFileProviderReplicatedExtension, @unchecked Sendable {
+/// Shows saved connections in Finder. Runs without the app and talks to S3 directly.
+final class FinderExtension: NSObject, NSFileProviderReplicatedExtension, NSFileProviderCustomAction, @unchecked Sendable {
     static let log = Logger(subsystem: "net.jovanovich.odf-s3.finder", category: "finder")
     private let domain: NSFileProviderDomain
-    private let source: Source
+    private var name: String { domain.identifier.rawValue }
 
     required init(domain: NSFileProviderDomain) {
         self.domain = domain
-        source = Source(cluster: domain.identifier.rawValue)
         super.init()
     }
 
-    func invalidate() {}
+    func invalidate() { Location.forget(name) }
+
+    // MARK: Reading
 
     func item(for identifier: NSFileProviderItemIdentifier, request: NSFileProviderRequest,
               completionHandler: @escaping (NSFileProviderItem?, Error?) -> Void) -> Progress {
         if identifier == .rootContainer {
-            completionHandler(FinderItem.root(domain.displayName), nil)
+            completionHandler(FinderItem(root: domain.displayName), nil)
             return Progress()
         }
         let done = Unchecked(completionHandler)
-        return run("item") { [source] in
-            let item = try await source.item(identifier)
-            done.value(item, nil)
+        return run("item", identifier) { location, id, _ in
+            // Finder asks about what it was told before. Changes come through the working set.
+            let entry = try location.sync.entry(id)
+            done.value(location.item(entry), nil)
         } failure: { done.value(nil, $0) }
     }
 
@@ -34,12 +37,15 @@ final class FinderExtension: NSObject, NSFileProviderReplicatedExtension, @unche
                        request: NSFileProviderRequest,
                        completionHandler: @escaping (URL?, NSFileProviderItem?, Error?) -> Void) -> Progress {
         let done = Unchecked(completionHandler), domain = Unchecked(domain)
-        return run("fetch") { [source] in
+        return run("fetch", identifier) { location, id, progress in
             guard let manager = NSFileProviderManager(for: domain.value) else { throw NSFileProviderError(.providerNotFound) }
             let file = try manager.temporaryDirectoryURL().appending(path: UUID().uuidString)
             do {
-                let item = try await source.download(identifier, to: file)
-                done.value(file, item, nil)
+                let entry = try await location.sync.fetch(id, to: file) { received, total in
+                    progress.totalUnitCount = max(total, received, 1)
+                    progress.completedUnitCount = received
+                }
+                done.value(file, location.item(entry), nil)
             } catch {
                 try? FileManager.default.removeItem(at: file)
                 throw error
@@ -48,42 +54,99 @@ final class FinderExtension: NSObject, NSFileProviderReplicatedExtension, @unche
     }
 
     func enumerator(for identifier: NSFileProviderItemIdentifier, request: NSFileProviderRequest) throws -> NSFileProviderEnumerator {
-        FinderEnumerator(identifier, source: source)
+        if identifier == .trashContainer { throw CocoaError(.featureUnsupported) }
+        let location = try Location.at(name)
+        if identifier == .workingSet { return FinderEnumerator(nil, location) }
+        do { return FinderEnumerator(try location.number(identifier), location) } catch { throw NSError.fileProviderErrorForNonExistentItem(withIdentifier: identifier) }
     }
 
-    // Writing comes in milestone 4, behind its own switch.
+    // MARK: Changing
 
     func createItem(basedOn template: NSFileProviderItem, fields: NSFileProviderItemFields, contents: URL?,
                     options: NSFileProviderCreateItemOptions, request: NSFileProviderRequest,
                     completionHandler: @escaping (NSFileProviderItem?, NSFileProviderItemFields, Bool, Error?) -> Void) -> Progress {
-        completionHandler(nil, [], false, CocoaError(.fileWriteNoPermission))
-        return Progress()
+        let done = Unchecked(completionHandler), type = template.contentType ?? .data, name = template.filename
+        let isFolder = type.conforms(to: .directory), size = template.documentSize??.int64Value ?? 0
+        return run("create", template.parentItemIdentifier, isChange: true) { location, parent, progress in
+            // S3 can't store a link, and what it points to can be anywhere.
+            if type.conforms(to: .symbolicLink) { throw FinderProblem.excluded }
+            progress.totalUnitCount = max(size, 1)
+            let entry = try await location.sync.create(name, in: parent, isFolder: isFolder, file: isFolder ? nil : contents, mayExist: options.contains(.mayAlreadyExist)) {
+                progress.completedUnitCount = $0
+            }
+            done.value(entry.map(location.item), [], false, nil)
+        } failure: { done.value(nil, [], false, $0) }
     }
 
     func modifyItem(_ item: NSFileProviderItem, baseVersion: NSFileProviderItemVersion, changedFields: NSFileProviderItemFields,
                     contents: URL?, options: NSFileProviderModifyItemOptions, request: NSFileProviderRequest,
                     completionHandler: @escaping (NSFileProviderItem?, NSFileProviderItemFields, Bool, Error?) -> Void) -> Progress {
-        completionHandler(nil, [], false, CocoaError(.fileWriteNoPermission))
-        return Progress()
+        let done = Unchecked(completionHandler), size = item.documentSize??.int64Value ?? 0
+        let name = changedFields.contains(.filename) ? item.filename : nil, parent = changedFields.contains(.parentItemIdentifier) ? item.parentItemIdentifier : nil
+        let base = String(data: baseVersion.contentVersion, encoding: .utf8), contents = changedFields.contains(.contents) ? contents : nil
+        return run("modify", item.itemIdentifier, isChange: true) { location, id, progress in
+            // Tags, dates and the like belong to this Mac. S3 has no place for them.
+            guard name != nil || parent != nil || contents != nil else { return done.value(location.item(try location.sync.entry(id)), [], false, nil) }
+            progress.totalUnitCount = max(size, 1)
+            let result = try await location.sync.modify(id, base: base, name: name, parent: try parent.map(location.number), contents: contents) { progress.completedUnitCount = $0 }
+            done.value(location.item(result.entry), [], result.fetch, nil)
+            // The user's version is a new item then.
+            if result.fetch { location.signal() }
+        } failure: { done.value(nil, [], false, $0) }
     }
 
     func deleteItem(identifier: NSFileProviderItemIdentifier, baseVersion: NSFileProviderItemVersion,
                     options: NSFileProviderDeleteItemOptions, request: NSFileProviderRequest,
                     completionHandler: @escaping (Error?) -> Void) -> Progress {
-        completionHandler(CocoaError(.fileWriteNoPermission))
-        return Progress()
+        let done = Unchecked(completionHandler), base = String(data: baseVersion.contentVersion, encoding: .utf8)
+        return run("delete", identifier, isChange: true) { location, id, _ in
+            try await location.sync.delete(id, base: base, isRecursive: options.contains(.recursive))
+            done.value(nil)
+        } failure: { error in
+            // What isn't there any more needs no delete.
+            done.value((error as NSError).code == NSFileProviderError.noSuchItem.rawValue ? nil : error)
+        }
     }
 
-    private func run(_ name: String, _ work: @escaping @Sendable () async throws -> Void,
-                     failure: @escaping @Sendable (Error) -> Void) -> Progress {
-        let progress = Progress(totalUnitCount: 1)
+    // MARK: Menu
+
+    func performAction(identifier: NSFileProviderExtensionActionIdentifier, onItemsWithIdentifiers items: [NSFileProviderItemIdentifier],
+                       completionHandler: @escaping (Error?) -> Void) -> Progress {
+        let done = Unchecked(completionHandler)
+        return run("action", items.first ?? .rootContainer) { location, id, _ in
+            switch identifier.rawValue {
+            case "net.jovanovich.odf-s3.show": NSWorkspace.shared.open(location.link(id))
+            case "net.jovanovich.odf-s3.copy-uri":
+                let places = try items.map { try location.sync.place(location.number($0)) }
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(places.compactMap { place in place.bucket.map { "s3://\($0)/\(place.key)" } }.joined(separator: "\n"), forType: .string)
+            case "net.jovanovich.odf-s3.refresh": try await location.refresh(id)
+            default: break
+            }
+            done.value(nil)
+        } failure: { done.value($0) }
+    }
+
+    // MARK: Running
+
+    private func run(_ what: String, _ identifier: NSFileProviderItemIdentifier, isChange: Bool = false,
+                     _ work: @escaping @Sendable (Location, Int64, Progress) async throws -> Void, failure: @escaping @Sendable (Error) -> Void) -> Progress {
+        let progress = Progress(totalUnitCount: 1), name = name
         let task = Task {
+            var id: Int64?
             do {
-                try await work()
-                progress.completedUnitCount = 1
+                let location = try Location.at(name)
+                do {
+                    let number = try location.number(identifier)
+                    id = number
+                    try await work(location, number, progress)
+                    progress.completedUnitCount = progress.totalUnitCount
+                } catch { throw location.error(error, at: id, isChange: isChange) }
             } catch {
-                Self.log.error("\(name, privacy: .public) failed: \(String(describing: type(of: error)), privacy: .public)")
-                failure(Source.finderError(error))
+                // Names and keys stay out of the system log.
+                let error = error as NSError
+                Self.log.error("\(what, privacy: .public) failed: \(error.domain, privacy: .public) \(error.code, privacy: .public)")
+                failure(error.domain == NSCocoaErrorDomain || error.domain == NSFileProviderErrorDomain ? error : NSFileProviderError(.serverUnreachable))
             }
         }
         progress.cancellationHandler = { task.cancel() }
@@ -95,103 +158,4 @@ final class FinderExtension: NSObject, NSFileProviderReplicatedExtension, @unche
 struct Unchecked<Value>: @unchecked Sendable {
     let value: Value
     init(_ value: Value) { self.value = value }
-}
-
-/// The saved connections of one location.
-struct Source: Sendable {
-    let cluster: String
-
-    func connections() throws -> [S3Connection] {
-        let group = Bundle.main.object(forInfoDictionaryKey: "KeychainGroup") as? String ?? ""
-        return try ConnectionStore(accessGroup: group).all().filter { $0.cluster == cluster && $0.isInFinder }
-    }
-
-    func service(_ path: ItemPath) throws -> S3Service {
-        guard let connection = try connections().first(where: { $0.id == path.connection }) else { throw NSFileProviderError(.noSuchItem) }
-        return try S3Service(connection)
-    }
-
-    func item(_ identifier: NSFileProviderItemIdentifier) async throws -> FinderItem {
-        guard let path = ItemPath(identifier) else { throw NSFileProviderError(.noSuchItem) }
-        if path.isFolder { return .folder(path) }
-        return .file(path, try await service(path).head(bucket: path.bucket, key: path.key))
-    }
-
-    func download(_ identifier: NSFileProviderItemIdentifier, to file: URL) async throws -> FinderItem {
-        guard let path = ItemPath(identifier), !path.isFolder else { throw NSFileProviderError(.noSuchItem) }
-        return .file(path, try await service(path).download(bucket: path.bucket, key: path.key, to: file))
-    }
-
-    func page(_ identifier: NSFileProviderItemIdentifier, after token: String?) async throws -> ([FinderItem], String?) {
-        if identifier == .rootContainer {
-            // Milestone 0 connections open one bucket each.
-            let buckets = try connections().compactMap { connection in
-                connection.bucket.map { ItemPath(connection: connection.id, bucket: $0, key: "") }
-            }
-            return (buckets.map(FinderItem.folder), nil)
-        }
-        guard let path = ItemPath(identifier), path.isFolder else { throw NSFileProviderError(.noSuchItem) }
-        let page = try await service(path).list(bucket: path.bucket, prefix: path.key, after: token)
-        func child(_ key: String) -> ItemPath { ItemPath(connection: path.connection, bucket: path.bucket, key: key) }
-        let folders = page.folders.map(child).filter(\.canBeShown).map(FinderItem.folder)
-        // Some tools store an empty object to stand for the folder itself.
-        let files = page.objects.filter { !$0.key.hasSuffix("/") }.map { (child($0.key), $0) }
-            .filter { $0.0.canBeShown }.map { FinderItem.file($0.0, $0.1) }
-        return (folders + files, page.next)
-    }
-
-    static func finderError(_ error: Error) -> Error {
-        switch error {
-        case is NSFileProviderError, is CancellationError, is CocoaError: error
-        case let problem as S3Problem where [.notFound, .noSuchBucket].contains(problem.kind): NSFileProviderError(.noSuchItem)
-        case let problem as S3Problem where [.denied, .keysRejected].contains(problem.kind): NSFileProviderError(.notAuthenticated)
-        default: NSFileProviderError(.serverUnreachable)
-        }
-    }
-}
-
-final class FinderEnumerator: NSObject, NSFileProviderEnumerator, @unchecked Sendable {
-    private let identifier: NSFileProviderItemIdentifier
-    private let source: Source
-
-    init(_ identifier: NSFileProviderItemIdentifier, source: Source) {
-        self.identifier = identifier
-        self.source = source
-    }
-
-    func invalidate() {}
-
-    // S3 has no change feed, so every check for changes ends in a fresh listing.
-
-    func currentSyncAnchor(completionHandler: @escaping (NSFileProviderSyncAnchor?) -> Void) {
-        completionHandler(NSFileProviderSyncAnchor(Data("listing".utf8)))
-    }
-
-    func enumerateChanges(for observer: NSFileProviderChangeObserver, from anchor: NSFileProviderSyncAnchor) {
-        if identifier == .workingSet || identifier == .trashContainer {
-            observer.finishEnumeratingChanges(upTo: anchor, moreComing: false)
-        } else {
-            observer.finishEnumeratingWithError(NSFileProviderError(.syncAnchorExpired))
-        }
-    }
-
-    func enumerateItems(for observer: NSFileProviderEnumerationObserver, startingAt page: NSFileProviderPage) {
-        if identifier == .workingSet || identifier == .trashContainer {
-            observer.finishEnumerating(upTo: nil)
-            return
-        }
-        let first = [NSFileProviderPage.initialPageSortedByName as Data, NSFileProviderPage.initialPageSortedByDate as Data]
-        let token = first.contains(page.rawValue) ? nil : String(decoding: page.rawValue, as: UTF8.self)
-        let observer = Unchecked(observer)
-        Task { [source, identifier] in
-            do {
-                let (items, next) = try await source.page(identifier, after: token)
-                observer.value.didEnumerate(items)
-                observer.value.finishEnumerating(upTo: next.map { NSFileProviderPage(Data($0.utf8)) })
-            } catch {
-                FinderExtension.log.error("list failed: \(String(describing: type(of: error)), privacy: .public)")
-                observer.value.finishEnumeratingWithError(Source.finderError(error))
-            }
-        }
-    }
 }

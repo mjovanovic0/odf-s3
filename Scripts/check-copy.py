@@ -100,7 +100,7 @@ def is_copy(text):
     if re.fullmatch(r"[a-z0-9 ]+", text) and len(text.split()) > 6:
         return False  # Lists of file endings.
     # Code, addresses, commands and log lines.
-    return not re.search(r"^[a-z]+[./:][a-z]|^(?:aws|oc) |://|[{}<>|]|^[-\w.]+=|\\|^[a-z]+ [a-z]+ \$|\bBEGIN\b", text) and "%0" not in text
+    return not re.search(r"^[a-z]+[./:][a-z]|^(?:aws|oc) |://|[{}<>|]|^[-\w.]+=|\\|^[a-z]+ [a-z]+ \$|\bBEGIN\b|\bNOT NULL\b", text) and "%0" not in text
 
 
 def texts():

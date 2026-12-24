@@ -16,11 +16,16 @@ struct ODFS3App: App {
         }
         #endif
         let group = Bundle.main.object(forInfoDictionaryKey: "KeychainGroup") as? String ?? ""
-        _model = State(initialValue: AppModel(store: ConnectionStore(accessGroup: group)))
+        let model = AppModel(store: ConnectionStore(accessGroup: group))
+        _model = State(initialValue: model)
+        #if DEBUG
+        FinderTest.run(model)
+        #endif
     }
 
     var body: some Scene {
         WindowGroup { MainWindow(app: model).environment(model).onAppear { delegate.transfers = model.transfers } }
+            .handlesExternalEvents(matching: ["show"])
             .defaultSize(width: 1080, height: 680)
             .commands { BrowserCommands() }
         Settings { SettingsView().environment(model) }
@@ -86,6 +91,29 @@ struct BrowserCommands: Commands {
 /// `--upload PATH...` with `--answer new|replace|cancel`, `--delete` with `--type TEXT` and `--confirm`, `--tags` with `--tag KEY VALUE` and `--save-tags [mine|theirs]`,
 /// `--failures`, `--retry`, `--cancel`, `--close`, `--drag` and `--quit` go through changing data.
 /// With `--control FILE`, options written to that file are carried out while the app runs.
+/// Puts a stand-in server in Finder, or takes it out again: "PORT|BUCKET|shows|allows" or "remove". Then the app quits.
+@MainActor enum FinderTest {
+    static func run(_ model: AppModel) {
+        guard let text = ProcessInfo.processInfo.environment["ODF_S3_FINDER_TEST"] else { return }
+        let parts = text.split(separator: "|").map(String.init), id = parts.contains("wrong") ? "finder-test-wrong" : "finder-test"
+        Task {
+            do {
+                if parts.count >= 2, let endpoint = URL(string: "http://localhost:\(parts[0])") {
+                    var connection = S3Connection(name: id, endpoint: endpoint, accessKey: parts.contains("wrong") ? "wrong" : "demo", secretKey: "not-a-real-secret")
+                    (connection.id, connection.bucket) = (id, parts[1])
+                    (connection.showsInFinder, connection.allowsFinderChanges) = (parts.contains("shows"), parts.contains("allows"))
+                    try model.save(connection)
+                } else {
+                    for id in ["finder-test", "finder-test-wrong"] { if let connection = model.connection(id) { try model.remove(connection) } }
+                }
+            } catch { print("failed: \(error)") }
+            await model.finder.finish()
+            print("problem: \(model.finder.problem ?? "none"), kept: \(model.finder.kept?.path ?? "none")")
+            exit(0)
+        }
+    }
+}
+
 @MainActor enum DemoScript {
     private static let start = ProcessInfo.processInfo.environment["ODF_S3_DEMO"] ?? ""
     static var port: Int? { Options(start)["--demo"]?.first.flatMap(Int.init) }
@@ -194,7 +222,7 @@ struct BrowserCommands: Commands {
         if options["--preview"] != nil { browser.preview() }
         if options["--keep"] == nil { browser.sheet = options["--sheet"]?.first.flatMap(BrowserModel.Sheet.init) }
         if let tab = options["--settings"]?.first {
-            browser.app.settingsTab = ["connections": .connections, "clusters": .clusters][tab] ?? .general
+            browser.app.settingsTab = ["connections": .connections, "clusters": .clusters, "finder": .finder][tab] ?? .general
             browser.app.editedConnection = browser.connectionID
             openSettings()
         }

@@ -10,6 +10,7 @@ struct SettingsView: View {
             Tab("General", systemImage: "switch.2", value: AppModel.SettingsTab.general) { GeneralSettings() }
             Tab("Connections", systemImage: "link", value: AppModel.SettingsTab.connections) { ConnectionSettings() }
             Tab("Clusters", systemImage: "cube", value: AppModel.SettingsTab.clusters) { ClusterSettings() }
+            Tab("Finder", systemImage: "folder", value: AppModel.SettingsTab.finder) { FinderSettings() }
         }
         .frame(width: 700, height: 460)
     }

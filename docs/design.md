@@ -141,13 +141,14 @@ Pressing Space on a selected object opens a preview, as in Finder. Space or Esca
 
 The user can switch on **Show in Finder** for any connection. Its buckets then appear under Locations in the sidebar, and open in any Mac app.
 
-- **Layout.** Each cluster is its own location, with its buckets as folders inside. Manual connections share one location.
+- **Layout.** Each cluster is its own location, with its buckets as folders inside. Manual connections share one location, named "Other". A connection that opens several buckets is a folder that holds them.
 - **On demand.** Files show a cloud icon and download when opened. Pressing Space uses the normal Finder preview. macOS removes old copies when the disk fills up.
 - **Changes.** Finder locations are read-only at first. Writing needs its own switch, because dragging to the Trash in Finder deletes the object without the app’s own confirmation.
 - **Right-click menu.** Show in app, Copy S3 URI and Refresh.
 - **Fresh listings.** S3 sends the app no change notices. Open folders are checked regularly, and Refresh checks at once.
-- **Renaming.** S3 has no rename, so renaming a folder copies and deletes every object in it. The app refuses this above 1,000 objects.
-- **Errors.** Rejected keys and missing permissions show in Finder with a button that opens the app at the matching error screen.
+- **Renaming.** S3 has no rename, so renaming a folder copies and deletes every object in it. The app refuses this above 1,000 objects. The same limit applies to deleting a folder in Finder.
+- **Conflicts.** Finder never replaces or deletes a version that the user did not see. If an object changed on the server meanwhile, both versions stay, and the user’s file gets "(conflict)" in its name.
+- **Errors.** Rejected keys and missing permissions show in Finder with a button that opens the app at the matching error screen. macOS shows this button for the whole location and names it "Sign In…". The other buckets in the location keep working.
 
 ### How it is built
 

@@ -8,7 +8,7 @@ import SwiftUI
 /// What all windows share: saved connections, their S3 clients, the request log and transfers.
 @MainActor @Observable
 final class AppModel {
-    enum SettingsTab { case general, connections, clusters }
+    enum SettingsTab { case general, connections, clusters, finder }
 
     private(set) var connections: [S3Connection] = []
     private(set) var storeProblem: String?
@@ -21,6 +21,7 @@ final class AppModel {
     let transfers = Transfers()
     /// Counts saved tags, so that inspectors read them again.
     var tagChanges = 0
+    let finder = FinderLocations()
 
     @ObservationIgnored private let store: any ConnectionStoring
     @ObservationIgnored private var services: [S3Connection.ID: S3Service] = [:]
@@ -39,6 +40,8 @@ final class AppModel {
             connections = try store.all().sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
             storeProblem = nil
         } catch { storeProblem = "The Keychain did not open the saved connections. \(error.localizedDescription)" }
+        // Without the list, every location would look like one to remove.
+        if storeProblem == nil, store is ConnectionStore { finder.update(connections) }
     }
 
     /// Clusters by name, then connections added by hand.
@@ -63,21 +66,6 @@ final class AppModel {
         services[connection.id] = nil
         accepted[connection.id] = nil
         reload()
-        // A location in Finder without any connection left would only show errors.
-        if let cluster = connection.cluster, !connections.contains(where: { $0.cluster == cluster }) { moveFinderLocation(from: cluster, to: nil) }
-    }
-
-    private func moveFinderLocation(from old: String, to new: String?) {
-        guard store is ConnectionStore else { return }
-        Task {
-            for domain in (try? await NSFileProviderManager.domains()) ?? [] where domain.identifier.rawValue == old {
-                try? await NSFileProviderManager.remove(domain)
-                guard let new else { continue }
-                let moved = NSFileProviderDomain(identifier: .init(new), displayName: new)
-                moved.supportsSyncingTrash = false
-                try? await NSFileProviderManager.add(moved)
-            }
-        }
     }
 
     // MARK: Clusters
@@ -115,7 +103,6 @@ final class AppModel {
         renamed.name = name
         save(renamed)
         reload()
-        moveFinderLocation(from: cluster.name, to: name)
     }
 
     /// Changes neither the kubeconfig nor the cluster.
@@ -254,6 +241,9 @@ final class DemoStore: ConnectionStoring {
         add("Clock", nil, key: "clock")
         add("Unreachable", nil, "https://localhost:1")
         add("MinIO lab", nil, "https://localhost:\(port + 1)")
+        for name in connections.keys { connections[name]?.showsInFinder = false }
+        for name in ["build-artifacts", "reports"] { connections[name]?.showsInFinder = true }
+        connections["build-artifacts"]?.allowsFinderChanges = true
     }
 
     func all() -> [S3Connection] { Array(connections.values) }
