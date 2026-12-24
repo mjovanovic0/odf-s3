@@ -6,7 +6,6 @@ struct MainWindow: View {
     @Environment(AppModel.self) private var app
     @Environment(\.openSettings) private var openSettings
     @State private var browser: BrowserModel
-    @State private var windowSize = CGSize(width: 1000, height: 650)
 
     init(app: AppModel) { _browser = State(initialValue: BrowserModel(app: app)) }
 
@@ -29,17 +28,14 @@ struct MainWindow: View {
             }
         }
         .frame(minWidth: 760, minHeight: 440)
-        .background(Felt())
+        .feltWindow()
         .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
         .background(DividerHider())
-        .environment(\.windowSize, windowSize)
-        .background { Color.clear.ignoresSafeArea().onGeometryChange(for: CGSize.self) { $0.size } action: { windowSize = $0 } }
         // Without the button style, which would draw a second outline in the glass of the toolbar.
         .font(.body).tint(Color(nsColor: PF.brand))
         .focusedSceneValue(\.browser, browser)
         .sheet(item: $browser.sheet) { sheet in
-            // A sheet does not take the button style of its window.
-            Group { switch sheet {
+            switch sheet {
             case .newConnection: ConnectionSheet { browser.open($0) }
             case .addCluster: AddClusterSheet(app: app, newConnection: { browser.sheet = .newConnection }) { browser.open($0) }
             case .refreshKeys: if let connection = browser.connection, let cluster = app.source(of: connection) { RefreshKeysSheet(connection: connection, cluster: cluster, app: app) }
@@ -48,17 +44,17 @@ struct MainWindow: View {
                 NameSheet(title: "Open object by key", label: "Key", hint: "The full key, for example releases/2026/manifest.json.") {
                     if let location = browser.location($0) { PreviewPanel.shared.show(location, in: browser) }
                 }
-            } }.patternFly().presentationBackground(Color(nsColor: PF.card))
+            }
         }
         .background {
             // A view can have one sheet only.
             Color.clear.sheet(item: $browser.dialog) { dialog in
-                Group { switch dialog {
+                switch dialog {
                 case .overwrite(let question): OverwriteSheet(question: question)
                 case .delete(let question): DeleteSheet(question: question)
                 case .tags(let editor): TagSheet(editor: editor)
                 case .failures(let transfer): FailuresSheet(transfer: transfer)
-                } }.patternFly().presentationBackground(Color(nsColor: PF.card))
+                }
             }
         }
         .onChange(of: app.transfers.lastChange) { if let change = app.transfers.lastChange { browser.contentsChanged(change) } }

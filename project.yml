@@ -54,7 +54,7 @@ targets:
     platform: macOS
     sources:
       - path: App
-        excludes: [AppIcon.icon, Info.plist, App.entitlements, MainWindow.swift, States.swift, InspectorView.swift, RequestLogView.swift, SettingsView.swift, Browser/ObjectTable.swift, Finder]
+        excludes: [AppIcon.icon, Info.plist, App.entitlements, MainWindow.swift, States.swift, InspectorView.swift, RequestLogView.swift, SettingsView.swift, Browser/ObjectTable.swift, Clusters/ClusterSettings.swift, Preview/PreviewPanel.swift, Finder]
       - path: Lab
         excludes: [Fonts]
       - path: Lab/Fonts

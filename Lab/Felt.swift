@@ -43,8 +43,43 @@ struct Felt: View {
 }
 
 extension View {
+    /// The pattern behind everything in a window. Panels in it find their part of the pattern through the size.
+    func feltWindow() -> some View { modifier(FeltWindow()) }
+
+    // Every sheet, also one from a file shared with the app, gets the look of the Lab. A sheet does not take
+    // the button style of its window. These replace the functions of SwiftUI that have no `onDismiss`.
+    func sheet<Content: View>(isPresented: Binding<Bool>, @ViewBuilder content: @escaping () -> Content) -> some View {
+        sheet(isPresented: isPresented, onDismiss: nil) { content().sheetLook() }
+    }
+
+    func sheet<Item: Identifiable, Content: View>(item: Binding<Item?>, @ViewBuilder content: @escaping (Item) -> Content) -> some View {
+        sheet(item: item, onDismiss: nil) { content($0).sheetLook() }
+    }
+
+    private func sheetLook() -> some View {
+        patternFly().scrollContentBackground(.hidden).alternatingRowBackgrounds(.disabled)
+            .presentationBackground { SheetBackground() }
+    }
+
     /// A panel of PatternFly's glass theme: the pattern shows through, with a light edge and a soft shadow.
     func glassCard() -> some View { modifier(GlassCard()) }
+}
+
+private struct FeltWindow: ViewModifier {
+    @State private var size = CGSize(width: 1000, height: 650)
+
+    func body(content: Content) -> some View {
+        content.background(Felt())
+            .environment(\.windowSize, size)
+            .background { Color.clear.ignoresSafeArea().onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 } }
+    }
+}
+
+/// A sheet is one large panel. It is less transparent, because it has more text.
+private struct SheetBackground: View {
+    @Environment(\.accessibilityReduceTransparency) private var isOpaque
+
+    var body: some View { Color(nsColor: PF.card).opacity(isOpaque ? 1 : 0.7).feltWindow() }
 }
 
 private struct GlassCard: ViewModifier {
