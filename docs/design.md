@@ -109,7 +109,7 @@ A read-only check of a real cluster with ODF 4.22 supports this design.
 
 The window opens with only two parts: the sidebar and the object list. The inspector and request log are hidden until the user opens them, and all configuration is in Settings.
 
-- **Sidebar.** Connections grouped by cluster, with manual ones under Other. A **+** button at the bottom adds an OpenShift cluster or an S3 connection.
+- **Sidebar.** Connections grouped by cluster, with manual ones under Other. In each cluster, a connection that opens all buckets is first. A **+** button at the bottom adds an OpenShift cluster or an S3 connection.
 - **Top of the page.** The path, and below it the name of the open bucket or folder with its server. View, Download and Upload are beside the name.
 - **Toolbar.** Filter, and buttons for the inspector and request log.
 - **View.** Icons, List, Columns and Gallery, as in Finder. The user changes it at the top of the page or in the View menu. Cmd+1 to Cmd+4 do the same. The app remembers the choice.

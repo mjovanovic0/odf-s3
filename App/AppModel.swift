@@ -46,11 +46,12 @@ final class AppModel {
 
     func updateFinder() { if storeProblem == nil, store is ConnectionStore { finder.update(connections) } }
 
-    /// Clusters by name, then connections added by hand.
+    /// Clusters by name, then connections added by hand. In a cluster, those that open all buckets are first.
     var groups: [(name: String, connections: [S3Connection])] {
         let clusters = Dictionary(grouping: connections.filter { $0.cluster != nil }) { $0.cluster! }
         let manual = connections.filter { $0.cluster == nil }
-        return clusters.sorted { $0.key.localizedStandardCompare($1.key) == .orderedAscending }.map { ($0.key, $0.value) }
+        return clusters.sorted { $0.key.localizedStandardCompare($1.key) == .orderedAscending }
+            .map { ($0.key, $0.value.filter { $0.bucket == nil } + $0.value.filter { $0.bucket != nil }) }
             + (manual.isEmpty ? [] : [("Other", manual)])
     }
 
