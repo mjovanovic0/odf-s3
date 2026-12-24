@@ -1,0 +1,232 @@
+"""A stand-in S3 server for trying the app: reads only, checks no signatures, holds made-up data.
+
+usage: fake_s3.py PORT [CERT KEY]
+
+The access key chooses the behaviour: "demo" works, "wrong" is unknown, "nolist" may not list buckets,
+"clock" is told its clock is off. Some buckets misbehave, see BUCKETS.
+"""
+import bisect, datetime, gzip, hashlib, http.server, io, json, re, ssl, struct, sys, tarfile, time, zipfile, zlib
+from urllib.parse import parse_qs, unquote, urlsplit
+from xml.sax.saxutils import escape
+
+port = int(sys.argv[1])
+NOW = datetime.datetime(2026, 12, 23, 16, 42, tzinfo=datetime.timezone.utc)
+
+
+def png(width, height):
+    rows = b"".join(b"\0" + b"".join(bytes((x * 255 // width, y * 255 // height, 160)) for x in range(width)) for y in range(height))
+    chunk = lambda kind, data: struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b"")
+
+
+def tar_gz():
+    out = io.BytesIO()
+    with tarfile.open(fileobj=out, mode="w:gz") as archive:
+        for name, size in [("app/bin/platform-api", 300_000), ("app/config/application.yaml", 812), ("app/README.md", 2400)]:
+            info = tarfile.TarInfo(name)
+            info.size = size
+            archive.addfile(info, io.BytesIO(b"x" * size))
+    return out.getvalue()
+
+
+def zip_file():
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("site/index.html", "<h1>Hi</h1>")
+        archive.writestr("site/čšž.txt", "x" * 5000)
+    return out.getvalue()
+
+
+LOG = "".join(f"2026-12-23T16:{i // 60 % 60:02}:{i % 60:02}Z INFO request {i} handled in {i * 7 % 90} ms\n" for i in range(40000)).encode()
+MANIFEST = json.dumps({"release": "2026.12.3", "commit": "4fa81c2", "artifacts": ["platform-api.tar.gz", "platform-ui.tar.gz"]}).encode()
+YAML = b"""apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: platform-api
+  labels:
+    app: platform-api
+spec:
+  replicas: 3
+  template:
+    spec:
+      containers:
+        - name: api
+          image: registry.example.com/platform-api:2026.12.3 # pinned
+"""
+MARKDOWN = b"""# Release notes
+
+Version **2026.12.3** fixes *two* problems. See [the handbook](https://example.com/handbook) or run `deploy.sh`.
+
+## Fixed
+
+- Uploads above 5 GB
+  - including multipart ones
+- The clock warning
+
+1. First
+2. Second
+
+> Back up before you upgrade.
+
+```sh
+helm upgrade platform ./chart
+```
+
+| Part | Version |
+| --- | --- |
+| api | 3.1 |
+| ui | 2.8 |
+
+![tracking pixel](http://127.0.0.1:%d/remote-image.png)
+<script>alert(1)</script>
+""" % port
+
+# key -> (body, content type, content encoding)
+R = "releases/2026/"
+ARTIFACTS = {
+    R + "11/notes.txt": (b"November\n", "text/plain", None),
+    R + "12/notes.txt": (b"December\n", "text/plain", None),
+    R + "checksums.txt": (b"9b2e41c0  platform-api.tar.gz\n1c44f0aa  platform-ui.tar.gz\n", "text/plain", None),
+    R + "manifest.json": (MANIFEST, "application/json", None),
+    R + "platform-api.tar.gz": (tar_gz(), "application/gzip", None),
+    R + "release-notes.md": (MARKDOWN, "text/markdown", None),
+    "previews/broken.json": (b'{\n  "a": 1,\n  "b" 2\n}\n', "application/json", None),
+    "previews/deployment.yaml": (YAML, "application/yaml", None),
+    "previews/pom.xml": (b"<project><modelVersion>4.0.0</modelVersion><!-- note --><dependencies><dependency><groupId>a.b</groupId></dependency></dependencies></project>", "application/xml", None),
+    "previews/Cargo.toml": (b'[package]\nname = "demo"\nedition = 2024\n\n[dependencies]\nserde = "1.0" # json\n', None, None),
+    "previews/people.csv": ("name;city;score\nAna;Zagreb;1,5\n\"Novak; Ivo\";Čakovec;2,25\n".encode(), "text/csv", None),
+    "previews/server.log": (LOG, "text/plain", None),
+    "previews/server.log.gz": (gzip.compress(LOG, mtime=0), "application/gzip", None),
+    "previews/packed.json": (gzip.compress(MANIFEST, mtime=0), "application/json", "gzip"),
+    "previews/packed-large.log": (gzip.compress(LOG, compresslevel=0, mtime=0) * 6, "text/plain", "gzip"),
+    "previews/gradient.png": (png(320, 200), "image/png", None),
+    "previews/no-extension": (png(64, 64), "binary/octet-stream", None),
+    "previews/site.zip": (zip_file(), "application/zip", None),
+    "previews/firmware.bin": (bytes(range(256)) * 40, "application/octet-stream", None),
+    "previews/empty.txt": (b"", "text/plain", None),
+    "previews/large.mov": (b"\0" * (25 << 20), "video/quicktime", None),
+    "previews/": (b"", None, None),
+    "names/Žuta mapa/čšž + 100% & a=b?.txt": ("Žuto\n".encode(), "text/plain", None),
+    "names/../../escape.txt": (b"stay inside\n", "text/plain", None),
+}
+BUCKETS = {
+    "build-artifacts": ARTIFACTS,
+    "many-objects": {f"events/{i:06}.json": (b'{"n": %d}' % i, "application/json", None) for i in range(25000)},
+    "empty": {},
+    "reports": {"q3.pdf": (b"%PDF-1.4", "application/pdf", None)},   # may not be listed
+    "slow": {"late.txt": (b"late\n", "text/plain", None)},           # takes 8 seconds
+    "busy": {"ok.txt": (b"ok\n", "text/plain", None)},               # every first answer is 503
+    "breaks": {f"{i:05}.txt": (b"x", "text/plain", None) for i in range(1500)},  # page 2 is denied
+}
+SORTED = {name: sorted(keys, key=lambda k: k.encode()) for name, keys in BUCKETS.items()}
+seen_busy = set()
+
+
+class Handler(http.server.BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+
+    def answer(self, code, body=b"", headers=(), length=None):
+        self.send_response(code)
+        self.send_header("x-amz-request-id", "DEMO-REQUEST-1")
+        for name, value in headers:
+            self.send_header(name, value)
+        self.send_header("Content-Length", str(len(body) if length is None else length))
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(body)
+
+    def fail(self, code, name, message):
+        body = f"<?xml version='1.0'?><Error><Code>{name}</Code><Message>{message}</Message><RequestId>DEMO-REQUEST-1</RequestId></Error>"
+        self.answer(code, body.encode(), [("Content-Type", "application/xml")])
+
+    def do_GET(self):
+        url = urlsplit(self.path)
+        query = {k: v[0] for k, v in parse_qs(url.query, keep_blank_values=True).items()}
+        user = re.search(r"Credential=([^/]+)/", self.headers.get("Authorization", ""))
+        user = user.group(1) if user else None
+        if user is None:
+            return self.fail(403, "AccessDenied", "No keys")
+        if user == "wrong":
+            return self.fail(403, "InvalidAccessKeyId", "The access key does not exist")
+        if user == "clock":
+            return self.fail(403, "RequestTimeTooSkewed", "The time differs too much")
+        name, _, key = unquote(url.path).lstrip("/").partition("/")
+        if not name:
+            if user == "nolist":
+                return self.fail(403, "AccessDenied", "Access Denied")
+            rows = "".join(f"<Bucket><Name>{b}</Name><CreationDate>2026-01-05T08:00:00.000Z</CreationDate></Bucket>" for b in sorted(BUCKETS))
+            return self.answer(200, f"<?xml version='1.0'?><ListAllMyBucketsResult><Buckets>{rows}</Buckets></ListAllMyBucketsResult>".encode())
+        if name not in BUCKETS:
+            return self.fail(404, "NoSuchBucket", "The bucket does not exist")
+        if not key:
+            return self.list(name, query)
+        if key not in BUCKETS[name]:
+            return self.fail(404, "NoSuchKey", "The key does not exist")
+        body, kind, encoding = BUCKETS[name][key]
+        etag = '"' + hashlib.md5(body).hexdigest() + '"'
+        headers = [("ETag", etag), ("Last-Modified", NOW.strftime("%a, %d %b %Y %H:%M:%S GMT")), ("x-amz-meta-team", "platform")]
+        if kind:
+            headers.append(("Content-Type", kind))
+        if encoding:
+            headers.append(("Content-Encoding", encoding))
+        if self.headers.get("If-Match", etag) != etag:
+            return self.fail(412, "PreconditionFailed", "Changed")
+        part = re.fullmatch(r"bytes=(\d+)-(\d+)", self.headers.get("Range", ""))
+        if part and self.command == "GET":
+            start, end = int(part.group(1)), min(int(part.group(2)), len(body) - 1)
+            headers.append(("Content-Range", f"bytes {start}-{end}/{len(body)}"))
+            return self.answer(206, body[start:end + 1], headers)
+        self.answer(200, body, headers)
+
+    do_HEAD = do_GET
+
+    def list(self, bucket, query):
+        prefix, limit, after = query.get("prefix", ""), int(query.get("max-keys", 1000)), query.get("continuation-token", "")
+        if bucket == "reports" or (bucket == "breaks" and after):
+            return self.fail(403, "AccessDenied", "Access Denied")
+        if bucket == "slow":
+            time.sleep(8)
+        if bucket == "busy" and self.path not in seen_busy:
+            seen_busy.add(self.path)
+            return self.fail(503, "SlowDown", "Reduce your request rate")
+        keys = SORTED[bucket]
+        index = bisect.bisect_right(keys, after.encode(), key=lambda k: k.encode()) if after else bisect.bisect_left(keys, prefix.encode(), key=lambda k: k.encode())
+        folders, objects, last = [], [], None
+        while index < len(keys) and keys[index].startswith(prefix) and len(folders) + len(objects) < limit:
+            rest = keys[index][len(prefix):]
+            if "/" in rest:
+                folder = prefix + rest.split("/")[0] + "/"
+                folders.append(folder)
+                while index < len(keys) and keys[index].startswith(folder):
+                    last = keys[index]
+                    index += 1
+            else:
+                last = keys[index]
+                objects.append(last)
+                index += 1
+        more = index < len(keys) and keys[index].startswith(prefix)
+        rows = "".join(f"<Contents><Key>{escape(k)}</Key><LastModified>{(NOW - datetime.timedelta(minutes=i)).strftime('%Y-%m-%dT%H:%M:%S.000Z')}</LastModified>"
+                       f"<ETag>&quot;{hashlib.md5(k.encode()).hexdigest()}&quot;</ETag><Size>{len(BUCKETS[bucket][k][0])}</Size><StorageClass>STANDARD</StorageClass></Contents>"
+                       for i, k in enumerate(objects))
+        rows += "".join(f"<CommonPrefixes><Prefix>{escape(f)}</Prefix></CommonPrefixes>" for f in folders)
+        token = f"<NextContinuationToken>{escape(last)}</NextContinuationToken>" if more else ""
+        self.answer(200, f"<?xml version='1.0' encoding='UTF-8'?><ListBucketResult><IsTruncated>{'true' if more else 'false'}</IsTruncated>{token}{rows}</ListBucketResult>".encode(),
+                    [("Content-Type", "application/xml")])
+
+    def log_message(self, *args):
+        pass
+
+
+class Server(http.server.ThreadingHTTPServer):
+    daemon_threads = True
+
+    def handle_error(self, request, client_address):
+        pass  # Clients that refuse the certificate hang up.
+
+
+server = Server(("127.0.0.1", port), Handler)
+if len(sys.argv) > 3:
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.load_cert_chain(sys.argv[2], sys.argv[3])
+    server.socket = context.wrap_socket(server.socket, server_side=True, do_handshake_on_connect=False)
+server.serve_forever()

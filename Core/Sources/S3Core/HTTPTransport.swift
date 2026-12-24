@@ -1,13 +1,20 @@
 import Foundation
 import Security
 
+/// Sends one request and returns the whole answer.
+protocol RequestSender: Sendable {
+    func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse)
+}
+
 /// The one HTTP client in the app. Serves both S3, through `SDKHTTPClient`, and the Kubernetes calls.
 ///
 /// A server certificate that isn't trusted stops the TLS handshake, so nothing is sent
 /// until the user has accepted it. Redirects aren't followed: a signed S3 request is only
 /// valid for its own host, and a cluster token must not travel to another one.
-public final class HTTPTransport: NSObject, Sendable {
-    private let accepted: AcceptedCertificates
+public final class HTTPTransport: NSObject, RequestSender {
+    /// How long a server may stay silent.
+    public static let timeout: TimeInterval = 30
+
     private let delegate: Delegate
     private let session: URLSession
 
@@ -16,14 +23,13 @@ public final class HTTPTransport: NSObject, Sendable {
     ///     and macOS's own are trusted.
     ///   - identity: client certificate, held in memory only.
     public init(accepted: AcceptedCertificates, authorities: [SecCertificate] = [], identity: ClientIdentity? = nil) {
-        self.accepted = accepted
-        delegate = Delegate(accepted: accepted, authorities: authorities, identity: identity)
+        delegate = Delegate(trust: TrustCheck(accepted: accepted, authorities: authorities), identity: identity)
         let configuration = URLSessionConfiguration.ephemeral
         configuration.urlCache = nil
         configuration.httpCookieStorage = nil
         configuration.httpShouldSetCookies = false
         configuration.urlCredentialStorage = nil
-        configuration.timeoutIntervalForRequest = 30
+        configuration.timeoutIntervalForRequest = Self.timeout
         configuration.tlsMinimumSupportedProtocolVersion = .TLSv12
         session = URLSession(configuration: configuration, delegate: delegate, delegateQueue: nil)
     }
@@ -43,15 +49,13 @@ public final class HTTPTransport: NSObject, Sendable {
 }
 
 private final class Delegate: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
-    let accepted: AcceptedCertificates
-    let authorities: [SecCertificate]
+    let trust: TrustCheck
     let identity: ClientIdentity?
     private let lock = NSLock()
     private var problems: [String: CertificateProblem] = [:]
 
-    init(accepted: AcceptedCertificates, authorities: [SecCertificate], identity: ClientIdentity?) {
-        self.accepted = accepted
-        self.authorities = authorities
+    init(trust: TrustCheck, identity: ClientIdentity?) {
+        self.trust = trust
         self.identity = identity
     }
 
@@ -67,8 +71,10 @@ private final class Delegate: NSObject, URLSessionTaskDelegate, @unchecked Senda
         let space = challenge.protectionSpace
         switch space.authenticationMethod {
         case NSURLAuthenticationMethodServerTrust:
-            guard let trust = space.serverTrust else { return (.cancelAuthenticationChallenge, nil) }
-            return evaluate(trust, host: space.host, port: space.port)
+            guard let serverTrust = space.serverTrust else { return (.cancelAuthenticationChallenge, nil) }
+            let verdict = trust.evaluate(serverTrust, host: space.host, port: space.port)
+            lock.withLock { problems[AcceptedCertificates.key(host: space.host, port: space.port)] = verdict.problem }
+            return verdict.isAllowed ? (.useCredential, URLCredential(trust: serverTrust)) : (.cancelAuthenticationChallenge, nil)
         case NSURLAuthenticationMethodClientCertificate:
             guard let identity else { return (.performDefaultHandling, nil) }
             return (.useCredential, URLCredential(
@@ -83,35 +89,4 @@ private final class Delegate: NSObject, URLSessionTaskDelegate, @unchecked Senda
 
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
                     newRequest request: URLRequest) async -> URLRequest? { nil }
-
-    private func evaluate(_ trust: SecTrust, host: String, port: Int)
-        -> (URLSession.AuthChallengeDisposition, URLCredential?) {
-        if !authorities.isEmpty {
-            SecTrustSetAnchorCertificates(trust, authorities as CFArray)
-            SecTrustSetAnchorCertificatesOnly(trust, false)
-        }
-        let isTrusted = SecTrustEvaluateWithError(trust, nil)
-        guard let chain = SecTrustCopyCertificateChain(trust) as? [SecCertificate], let leaf = chain.first,
-              let certificate = ServerCertificate(leaf) else { return (.cancelAuthenticationChallenge, nil) }
-
-        let problem = CertificateDecision.problem(
-            host: host, port: port, certificate: certificate, isTrusted: isTrusted,
-            chainIsTrusted: isTrusted || chainIsTrusted(chain, validAt: certificate), accepted: accepted)
-        lock.withLock { problems[AcceptedCertificates.key(host: host, port: port)] = problem }
-        return problem == nil ? (.useCredential, URLCredential(trust: trust)) : (.cancelAuthenticationChallenge, nil)
-    }
-
-    /// Checks the issuer alone, by ignoring the host name and picking a date on which the certificate was valid.
-    private func chainIsTrusted(_ chain: [SecCertificate], validAt certificate: ServerCertificate) -> Bool {
-        var trust: SecTrust?
-        SecTrustCreateWithCertificates(chain as CFArray, SecPolicyCreateBasicX509(), &trust)
-        guard let trust else { return false }
-        if !authorities.isEmpty {
-            SecTrustSetAnchorCertificates(trust, authorities as CFArray)
-            SecTrustSetAnchorCertificatesOnly(trust, false)
-        }
-        let date = min(max(Date.now, certificate.notBefore), certificate.notAfter)
-        SecTrustSetVerifyDate(trust, date as CFDate)
-        return SecTrustEvaluateWithError(trust, nil)
-    }
 }

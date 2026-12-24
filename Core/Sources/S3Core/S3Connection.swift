@@ -15,6 +15,8 @@ public struct S3Connection: Codable, Identifiable, Sendable, Equatable {
     public var usesPathStyle: Bool
     /// "host:port" to the SHA-256 fingerprint the user chose to always trust.
     public var acceptedCertificates: [String: String]
+    /// Buckets the user opened by name, for keys that can't list buckets.
+    public var openedBuckets: [String]?
 
     public init(id: String = UUID().uuidString, name: String, cluster: String? = nil, endpoint: URL,
                 region: String = "us-east-1", accessKey: String, secretKey: String, bucket: String? = nil,
@@ -29,6 +31,23 @@ public struct S3Connection: Codable, Identifiable, Sendable, Equatable {
         self.bucket = bucket
         self.usesPathStyle = usesPathStyle
         self.acceptedCertificates = acceptedCertificates
+    }
+
+    public var host: String { endpoint.host() ?? "" }
+    public var port: Int { endpoint.port ?? (endpoint.scheme == "http" ? 80 : 443) }
+    public var usesTLS: Bool { endpoint.scheme != "http" }
+
+    /// Reads what the user typed. A missing scheme means HTTPS. Nil when it isn't a server address.
+    public static func endpoint(from text: String) -> URL? {
+        let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let url = URL(string: text.contains("://") ? text : "https://" + text),
+              ["http", "https"].contains(url.scheme?.lowercased()), let host = url.host(), !host.isEmpty,
+              url.user() == nil, url.query() == nil, url.path().isEmpty || url.path() == "/" else { return nil }
+        var clean = URLComponents()
+        clean.scheme = url.scheme?.lowercased()
+        clean.host = host
+        clean.port = url.port
+        return clean.url
     }
 
     public var isAWS: Bool {

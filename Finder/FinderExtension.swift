@@ -143,8 +143,8 @@ struct Source: Sendable {
     static func finderError(_ error: Error) -> Error {
         switch error {
         case is NSFileProviderError, is CancellationError, is CocoaError: error
-        case S3Failure.notFound: NSFileProviderError(.noSuchItem)
-        case S3Failure.denied: NSFileProviderError(.notAuthenticated)
+        case let problem as S3Problem where [.notFound, .noSuchBucket].contains(problem.kind): NSFileProviderError(.noSuchItem)
+        case let problem as S3Problem where [.denied, .keysRejected].contains(problem.kind): NSFileProviderError(.notAuthenticated)
         default: NSFileProviderError(.serverUnreachable)
         }
     }

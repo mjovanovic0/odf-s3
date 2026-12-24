@@ -35,8 +35,19 @@ Suggested structure:
 | --- | --- |
 | `S3Core` (Swift package) | Connections, Keychain, HTTP client, certificates, S3 calls, request log |
 | `KubeCore` (Swift package) | Kubeconfig parsing, Kubernetes calls, ODF discovery, Route mapping |
+| `PreviewCore` (Swift package) | File type detection, formatting, colours, folding, CSV, archives. Knows nothing about S3. |
 | `ODF S3` (app) | Windows, sheets, Settings, previews |
 | `S3Finder` (extension) | File Provider extension, using `S3Core` only |
+
+The three cores are modules of one package, `Core`, so the AWS SDK is built once.
+
+| Command | Does |
+| --- | --- |
+| `Scripts/build.sh` | Generates the Xcode project and builds the app |
+| `Scripts/demo.sh` | Runs the app against a stand-in S3 server with made-up data, without the Keychain |
+| `cd Core && swift test` | Unit tests |
+| `Core/Scripts/check-browse.sh`, `check-local.sh` | Checks against local servers. Run `swift build` in `Core` first. |
+| `Core/.build/debug/Checks s3 KUBECONFIG CONTEXT` | Checks against the agreed test bucket |
 
 ## Look and feel
 
@@ -72,3 +83,6 @@ Write unit tests for kubeconfig parsing, Route mapping, certificate decisions an
 - App name: **ODF S3**. There is no separate development build.
 - Bundle IDs: `net.jovanovich.odf-s3`, and `net.jovanovich.odf-s3.finder` for the Finder extension. Lowercase kebab-case.
 - Apple Developer team: `YL894YQUZQ`.
+- Downloads save the bytes exactly as S3 stores them, also for objects with `Content-Encoding: gzip`. `URLSession` always unpacks those, so `RawTransport` reads them with the same certificate rules. Only previews unpack.
+- A connection that opens several buckets shows them as the first level of the object list.
+- Git: local only, commits on `master`. There is no remote yet.

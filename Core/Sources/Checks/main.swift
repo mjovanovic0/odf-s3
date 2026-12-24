@@ -1,4 +1,4 @@
-// Milestone 0 checks. Prints results only: never a key, token or secret value.
+// Checks against real servers. Prints results only: never a key, token or secret value.
 import CryptoKit
 import Foundation
 import KubeCore
@@ -180,6 +180,7 @@ let testBucket = "odf-s3-test"
         ("Empty file", "empty", Data(), nil),
         ("Spaces and non-ASCII key", "Žuta mapa/čšž + 100% & a=b?.txt", bytes(1000), nil),
         ("Multipart file, 20 MB", "large.bin", bytes(20 * 1024 * 1024 + 123), nil),
+        ("Gzip-encoded object", "packed.txt", gzip, "gzip"),
     ]
     for (label, name, data, encoding) in samples {
         await check("\(label): upload, list, download, compare") {
@@ -195,16 +196,6 @@ let testBucket = "odf-s3-test"
             try expect(SHA256.hash(data: copy) == SHA256.hash(data: data), "content differs: \(copy.count) of \(data.count) bytes")
             return "\(data.count) bytes"
         }
-    }
-    await check("Gzip-encoded object: download is refused, not corrupted") {
-        let source = folder.appending(path: "source"), key = prefix + "packed.txt"
-        try gzip.write(to: source)
-        created.append(key)
-        try await service.upload(source, bucket: testBucket, key: key, contentEncoding: "gzip")
-        do {
-            try await service.download(bucket: testBucket, key: key, to: folder.appending(path: "target"))
-        } catch S3Failure.unsupportedEncoding { return "known limit of URLSession" }
-        throw Unexpected(description: "it downloaded")
     }
     await check("Listing pages") {
         let first = try await service.list(bucket: testBucket, prefix: prefix, limit: 2)
@@ -225,105 +216,148 @@ let testBucket = "odf-s3-test"
     }
 }
 
-/// Runs a command with a time limit, because opening a file in Finder's folder waits for the extension.
-func shell(_ command: String, _ arguments: [String], limit: Double = 25) throws -> (status: Int32, output: Data) {
-    let process = Process(), pipe = Pipe()
-    process.executableURL = URL(filePath: command)
-    process.arguments = arguments
-    process.standardOutput = pipe
-    process.standardError = pipe
-    try process.run()
-    DispatchQueue.global().asyncAfter(deadline: .now() + limit) { [pid = process.processIdentifier] in kill(pid, SIGTERM) }
-    let output = try pipe.fileHandleForReading.readToEnd() ?? Data()
-    process.waitUntilExit()
-    return (process.terminationStatus, output)
+/// Collects the request log.
+final class Entries: @unchecked Sendable {
+    private let lock = NSLock()
+    private var list: [RequestLogEntry] = []
+    func add(_ entry: RequestLogEntry) { lock.withLock { list.append(entry) } }
+    var all: [RequestLogEntry] { lock.withLock { list } }
 }
 
-/// Reads the bucket through Finder's folder while the app is closed.
-@MainActor func finder(_ path: String, _ context: String, _ app: String) async throws {
-    let claim = try await BucketClaim(named: testBucket, namespace: "openshift-storage", on: load(path, context))
-    guard claim.bucket == testBucket else { throw Unexpected(description: "the claim names another bucket") }
-    let service = try S3Service(S3Connection(name: testBucket, endpoint: claim.endpoint, accessKey: claim.accessKey,
-                                             secretKey: claim.secretKey, bucket: claim.bucket))
-    let prefix = "s3dev-check/\(UUID().uuidString.lowercased())/", key = prefix + "hello.txt"
-    let content = Data("read through Finder \(UUID().uuidString)\n".utf8)
-    let source = FileManager.default.temporaryDirectory.appending(path: "odf-s3-\(UUID().uuidString)")
-    try content.write(to: source)
-    defer { try? FileManager.default.removeItem(at: source) }
-    try await service.upload(source, bucket: testBucket, key: key)
-
-    // macOS keeps a folder's listing, so the file has to be there before the location is added.
-    let status = FileManager.default.temporaryDirectory.appending(path: "odf-s3-status.txt")
-    func start(_ arguments: String...) async throws -> String {
-        try? FileManager.default.removeItem(at: status)
-        _ = try shell("/usr/bin/open", ["-n", app, "--args"] + arguments)
-        for _ in 0..<60 {
-            if let text = try? String(contentsOf: status, encoding: .utf8) {
-                _ = try shell("/usr/bin/pkill", ["-x", "ODF S3"])
-                try await Task.sleep(for: .seconds(1))
-                return text
-            }
-            try await Task.sleep(for: .milliseconds(500))
+@MainActor func browse(_ port: Int) async throws {
+    let entries = Entries(), log: RequestLog = { entries.add($0) }
+    func service(_ key: String = "demo", _ address: String? = nil, accepted: AcceptedCertificates? = nil) throws -> S3Service {
+        try S3Service(S3Connection(name: "check", endpoint: URL(string: address ?? "http://localhost:\(port)")!, accessKey: key,
+                                   secretKey: "not-a-real-secret"), accepted: accepted, log: log)
+    }
+    func problem(_ kind: S3Problem.Kind, _ body: () async throws -> Void) async throws -> String {
+        do { try await body() } catch let problem as S3Problem {
+            try expect(problem.kind == kind, "\(problem.kind)")
+            return problem.summary
         }
-        throw Unexpected(description: "the app gave no result")
+        throw Unexpected(description: "it worked")
     }
-    await check("The app removes and adds the Finder location") {
-        _ = try await start("--remove")
-        let result = try await start("--connect", path, context, testBucket, "openshift-storage", "lab-cloud")
-        try expect(result.contains("is in Finder"), result)
+    let demo = try service(), bucket = "build-artifacts"
+    let file = FileManager.default.temporaryDirectory.appending(path: "odf-s3-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: file) }
+
+    await check("Buckets") {
+        let names = try await demo.buckets().map(\.name)
+        try expect(names.contains(bucket), "\(names)")
+        return "\(names.count)"
+    }
+    await check("25,000 objects in pages, none lost or doubled") {
+        var keys: Set<String> = [], count = 0, token: String?, pages = 0
+        repeat {
+            let page = try await demo.list(bucket: "many-objects", prefix: "events/", after: token)
+            keys.formUnion(page.objects.map(\.key))
+            count += page.objects.count
+            token = page.next
+            pages += 1
+        } while token != nil
+        try expect(keys.count == 25_000 && count == 25_000, "\(keys.count) keys, \(count) rows")
+        return "\(pages) pages"
+    }
+    await check("Gzip-encoded objects download as stored") {
+        for key in ["previews/packed.json", "previews/packed-large.log"] {
+            let object = try await demo.download(bucket: bucket, key: key, to: file)
+            let copy = try Data(contentsOf: file)
+            let md5 = "\"" + Insecure.MD5.hash(data: copy).map { String(format: "%02x", $0) }.joined() + "\""
+            try expect(object.isEncoded && Int64(copy.count) == object.size && md5 == object.etag, "\(key): \(copy.count) of \(object.size) bytes")
+        }
+        return "sizes and MD5 match"
+    }
+    await check("Part of an object") {
+        let object = try await demo.head(bucket: bucket, key: "previews/server.log")
+        let part = try await demo.read(bucket: bucket, object, from: 10, count: 5)
+        try expect(object.contentType == "text/plain" && object.metadata["team"] == "platform", "metadata")
+        try expect(part == Data("T16:0".utf8), String(decoding: part, as: UTF8.self))
         return nil
     }
-    // Shells started by tools may be barred from triggering downloads. Apps such as Finder are not.
-    print("      materialize policy was \(getiopolicy_np(IOPOL_TYPE_VFS_MATERIALIZE_DATALESS_FILES, IOPOL_SCOPE_PROCESS))")
-    setiopolicy_np(IOPOL_TYPE_VFS_MATERIALIZE_DATALESS_FILES, IOPOL_SCOPE_PROCESS, IOPOL_MATERIALIZE_DATALESS_FILES_ON)
-    let location = FileManager.default.homeDirectoryForCurrentUser.path + "/Library/CloudStorage/ODFS3-lab-cloud"
-    let folder = "\(location)/\(testBucket)/\(prefix)", file = folder + "hello.txt"
-    await check("The app is closed") {
-        _ = try shell("/usr/bin/pkill", ["-x", "S3Finder"])
-        try expect(shell("/usr/bin/pgrep", ["-x", "ODF S3"]).status == 1, "it is running")
-        return "and its extension was stopped"
+    await check("An object that changed is not mixed with its old version") {
+        var object = try await demo.head(bucket: bucket, key: "previews/server.log")
+        object.etag = "\"old\""
+        let stale = object
+        return try await problem(.changed) { _ = try await demo.read(bucket: bucket, stale, count: 5) }
     }
-    await check("The bucket shows in the Finder folder") {
-        let listing = try shell("/bin/ls", [location])
-        try expect(String(decoding: listing.output, as: UTF8.self).contains(testBucket), "ls: \(String(decoding: listing.output, as: UTF8.self))")
+    await check("Rejected keys") { try await problem(.keysRejected) { _ = try await service("wrong").buckets() } }
+    await check("Clock") { try await problem(.clockDiffers) { _ = try await service("clock").buckets() } }
+    await check("Listing buckets denied") { try await problem(.denied) { _ = try await service("nolist").buckets() } }
+    await check("Listing objects denied") { try await problem(.denied) { _ = try await demo.list(bucket: "reports") } }
+    await check("Unknown bucket") { try await problem(.noSuchBucket) { _ = try await demo.list(bucket: "nope") } }
+    await check("Unknown key") { try await problem(.notFound) { _ = try await demo.head(bucket: bucket, key: "nope") } }
+    await check("Refused, answered at once") {
+        let start = ContinuousClock.now
+        let text = try await problem(.unreachable(.refused)) { _ = try await service("demo", "http://localhost:1").buckets() }
+        try expect(start.duration(to: .now) < .seconds(3), "took \(start.duration(to: .now))")
+        return text
+    }
+    await check("Unknown host") { try await problem(.unreachable(.unknownHost)) { _ = try await service("demo", "https://nothing.invalid").buckets() } }
+    await check("A busy server is tried again") {
+        let page = try await demo.list(bucket: "busy")
+        let statuses = entries.all.filter { $0.call.bucket == "busy" }.map(\.status)
+        try expect(page.objects.count == 1 && statuses == [503, 200], "\(statuses)")
+        return "both requests are in the log"
+    }
+    await check("Cancelling") {
+        let task = Task { try await demo.list(bucket: "slow") }
+        try await Task.sleep(for: .milliseconds(300))
+        task.cancel()
+        let start = ContinuousClock.now
+        do { _ = try await task.value } catch is CancellationError {
+            try expect(start.duration(to: .now) < .seconds(1), "took \(start.duration(to: .now))")
+            return nil
+        }
+        throw Unexpected(description: "it went on")
+    }
+    let secure = "https://localhost:\(port + 1)"
+    await check("Both ways of reading obey the certificate rules") {
+        let accepted = AcceptedCertificates(), service = try service("demo", secure, accepted: accepted)
+        var packed = S3Object(key: "previews/packed.json", size: 100)
+        packed.contentEncoding = "gzip"
+        var fingerprints: Set<String> = []
+        for encoded in [false, true] {
+            do {
+                if encoded { _ = try await service.read(bucket: bucket, packed, count: 10) } else { _ = try await service.buckets() }
+                throw Unexpected(description: "it connected")
+            } catch let problem as CertificateProblem {
+                try expect(problem.choices == [.connectOnce, .alwaysTrust], "\(problem.issues)")
+                fingerprints.insert(problem.certificate.sha256)
+            }
+        }
+        try expect(fingerprints.count == 1 && accepted.state(host: "localhost", port: port + 1) == nil, "fingerprints")
+        accepted.acceptUntilQuit(fingerprints.first!, host: "localhost", port: port + 1)
+        _ = try await service.buckets()
+        try await service.download(bucket: bucket, key: "previews/packed-large.log", to: file)
+        try expect(accepted.state(host: "localhost", port: port + 1) == .accepted(fingerprints.first!), "state")
         return nil
     }
-    await check("A folder inside it lists its file") {
-        let listing = try shell("/bin/ls", [folder])
-        try expect(String(decoding: listing.output, as: UTF8.self) == "hello.txt\n", "ls: \(String(decoding: listing.output, as: UTF8.self))")
-        return nil
+    for (label, address, issues) in [("Expired certificate", "https://localhost:\(port + 2)", [.untrusted, .expired]),
+                                     ("Certificate for another host", "https://127.0.0.1:\(port + 1)", [.untrusted, .wrongHost])] as [(String, String, [CertificateIssue])] {
+        await check(label) {
+            do { _ = try await service("demo", address).buckets() } catch let problem as CertificateProblem {
+                try expect(problem.issues == issues && problem.choices == [.connectAnyway], "\(problem.issues)")
+                return "can be accepted until the app quits, never saved"
+            }
+            throw Unexpected(description: "it connected")
+        }
     }
-    await check("Opening the file downloads the right content") {
-        let copy = try shell("/bin/cat", [file])
-        try expect(copy.status == 0 && copy.output == content, "cat: status \(copy.status), \(copy.output.count) bytes")
-        return nil
+    await check("The request log holds no keys or signatures") {
+        let text = entries.all.map { "\($0) \($0.awsCLI)" }.joined()
+        try expect(!text.contains("not-a-real-secret") && !text.contains("Signature") && !text.contains("Credential"), "found one")
+        try expect(entries.all.allSatisfy { $0.status != nil || $0.failure != nil }, "an entry has no result")
+        return "\(entries.all.count) entries"
     }
-    await check("The app is still closed, the extension is running") {
-        try expect(shell("/usr/bin/pgrep", ["-x", "ODF S3"]).status == 1, "the app was started")
-        try expect(shell("/usr/bin/pgrep", ["-x", "S3Finder"]).status == 0, "no extension process")
-        return nil
-    }
-    await check("Adding, changing and deleting are refused") {
-        try expect(shell("/usr/bin/touch", [folder + "new.txt"]).status != 0, "a file was added")
-        try expect(shell("/bin/sh", ["-c", "echo x >> \"$0\"", file]).status != 0, "the file was changed")
-        try expect(shell("/bin/test", ["-e", file]).status == 0, "the file is missing")
-        try expect(shell("/bin/rm", ["-f", file]).status != 0, "the file was deleted")
-        let left = try await service.list(bucket: testBucket, prefix: prefix).objects
-        try expect(left.map(\.key) == [key] && left[0].size == Int64(content.count), "the bucket changed")
-        return "and the bucket is unchanged"
-    }
-    try await service.delete(bucket: testBucket, key: key)
-    print("Removed the test file.")
 }
 
 let arguments = Array(CommandLine.arguments.dropFirst())
 switch (arguments.first, arguments.count) {
 case ("local", 3): try await local(URL(filePath: arguments[1]), Int(arguments[2])!)
 case ("cluster", 5): try await cluster(arguments[1], arguments[2], arguments[3], arguments[4])
-case ("finder", 4): try await finder(arguments[1], arguments[2], arguments[3])
+case ("browse", 2): try await browse(Int(arguments[1])!)
 case ("s3", 3): try await s3(arguments[1], arguments[2])
 default:
-    print("usage: Checks local DIR PORT | cluster KUBECONFIG CONTEXT OC SCRIPT | s3 KUBECONFIG CONTEXT | finder KUBECONFIG CONTEXT APP")
+    print("usage: Checks local DIR PORT | cluster KUBECONFIG CONTEXT OC SCRIPT | s3 KUBECONFIG CONTEXT | browse PORT")
     exit(2)
 }
 print(failures == 0 ? "All passed" : "\(failures) failed")

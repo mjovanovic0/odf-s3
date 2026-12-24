@@ -44,6 +44,31 @@ public struct CertificateProblem: Error, Equatable, Sendable {
     public var certificate: ServerCertificate
     /// Every problem found, most important first. Never empty.
     public var issues: [CertificateIssue]
+
+    public enum Choice: Equatable, Sendable { case connectOnce, alwaysTrust, connectAnyway, reviewNew }
+
+    /// What the user may do besides cancelling. A certificate that is expired or belongs to another
+    /// host is never saved as trusted, even when it is also self-signed.
+    public var choices: [Choice] {
+        if case .changed = issues.first { return [.reviewNew] }
+        return issues == [.untrusted] ? [.connectOnce, .alwaysTrust] : [.connectAnyway]
+    }
+
+    /// The same problem after the user chose to look at the new certificate. It may have no other
+    /// fault left than being unknown.
+    public var reviewed: CertificateProblem {
+        var copy = self
+        copy.issues.removeAll { if case .changed = $0 { true } else { false } }
+        if copy.issues.isEmpty { copy.issues = [.untrusted] }
+        return copy
+    }
+}
+
+/// How the last connection to a server was allowed.
+public enum CertificateState: Equatable, Sendable {
+    case trusted
+    /// Accepted by the user, with its fingerprint.
+    case accepted(String)
 }
 
 /// Certificates the user accepted. Each acceptance covers one fingerprint on one host and port.
@@ -51,6 +76,7 @@ public final class AcceptedCertificates: @unchecked Sendable {
     private let lock = NSLock()
     private var always: [String: String]
     private var untilQuit: [String: Set<String>] = [:]
+    private var states: [String: CertificateState] = [:]
 
     /// - Parameter always: "host:port" to fingerprint, as saved with a connection.
     public init(always: [String: String] = [:]) {
@@ -71,8 +97,21 @@ public final class AcceptedCertificates: @unchecked Sendable {
         lock.withLock {
             always[Self.key(host: host, port: port)] = nil
             untilQuit[Self.key(host: host, port: port)] = nil
+            states[Self.key(host: host, port: port)] = nil
         }
     }
+
+    func record(_ state: CertificateState, host: String, port: Int) {
+        lock.withLock { states[Self.key(host: host, port: port)] = state }
+    }
+
+    /// Nil when no connection was made yet.
+    public func state(host: String, port: Int) -> CertificateState? {
+        lock.withLock { states[Self.key(host: host, port: port)] }
+    }
+
+    /// The part that is saved with a connection.
+    public var saved: [String: String] { lock.withLock { always } }
 
     func isAccepted(_ sha256: String, host: String, port: Int) -> Bool {
         lock.withLock {

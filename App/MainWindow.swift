@@ -1,0 +1,299 @@
+import S3Core
+import SwiftUI
+
+struct MainWindow: View {
+    @Environment(AppModel.self) private var app
+    @Environment(\.openSettings) private var openSettings
+    @State private var browser: BrowserModel
+
+    init(app: AppModel) { _browser = State(initialValue: BrowserModel(app: app)) }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            NavigationSplitView {
+                Sidebar(browser: browser)
+                    .navigationSplitViewColumnWidth(min: 170, ideal: 220, max: 360)
+            } detail: {
+                BrowserView(browser: browser)
+                    .inspector(isPresented: $browser.showsInspector) {
+                        InspectorView(browser: browser).inspectorColumnWidth(min: 220, ideal: 280, max: 480)
+                    }
+            }
+            if browser.showsLog {
+                Divider()
+                RequestLogView().frame(height: 200)
+            }
+        }
+        .frame(minWidth: 720, minHeight: 420)
+        .focusedSceneValue(\.browser, browser)
+        .sheet(item: $browser.sheet) { sheet in
+            switch sheet {
+            case .newConnection: ConnectionSheet { browser.open($0) }
+            case .openBucket: NameSheet(title: "Open bucket by name", label: "Bucket", hint: "It stays in the list for this connection.") { browser.openBucket(named: $0) }
+            case .openObject:
+                NameSheet(title: "Open object by key", label: "Key", hint: "The full key, such as releases/2026/manifest.json.") {
+                    if let location = browser.location($0) { PreviewPanel.shared.show(location, in: browser) }
+                }
+            }
+        }
+        .onChange(of: browser.connection) { old, _ in browser.connectionsChanged(from: old) }
+        .task {
+            guard browser.connectionID == nil else { return }
+            #if DEBUG
+            if DemoScript.run(browser, openSettings: openSettings) { return }
+            #endif
+            if let first = app.groups.first?.connections.first { browser.open(first.id) }
+        }
+    }
+}
+
+struct Sidebar: View {
+    @Environment(AppModel.self) private var app
+    @Environment(\.openSettings) private var openSettings
+    let browser: BrowserModel
+
+    var body: some View {
+        List(selection: Binding(get: { browser.connectionID }, set: { if let id = $0, id != browser.connectionID { browser.open(id) } })) {
+            ForEach(app.groups, id: \.name) { group in
+                Section(group.name) {
+                    ForEach(group.connections) { connection in
+                        HStack {
+                            Text(connection.name).lineLimit(1).truncationMode(.middle)
+                            Spacer(minLength: 0)
+                            if app.usesAcceptedCertificate(connection) {
+                                Image(systemName: "exclamationmark.triangle").foregroundStyle(.orange)
+                                    .help("Uses a certificate you accepted, not one this Mac trusts")
+                                    .accessibilityLabel("Uses an accepted certificate")
+                            }
+                        }
+                        .help("\(connection.bucket.map { "One bucket: \($0)" } ?? "All buckets these keys can open")\n\(connection.endpoint.absoluteString)")
+                        .contextMenu { Button("Edit connection") { edit(connection.id) } }
+                    }
+                }
+            }
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            HStack {
+                Menu {
+                    Button("New S3 connection") { browser.sheet = .newConnection }
+                    Divider()
+                    Button("Manage connections") { edit(browser.connectionID) }
+                } label: { Label("Add", systemImage: "plus").labelStyle(.iconOnly) }
+                    .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                    .help("Add a connection")
+                Spacer()
+            }
+            .padding(12)
+            .background(.bar)
+        }
+    }
+
+    private func edit(_ id: S3Connection.ID?) {
+        app.settingsTab = .connections
+        app.editedConnection = id
+        openSettings()
+    }
+}
+
+struct BrowserView: View {
+    @Environment(AppModel.self) private var app
+    @Environment(\.openSettings) private var openSettings
+    @Environment(\.openURL) private var openURL
+    @Bindable var browser: BrowserModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if browser.connection != nil {
+                Breadcrumbs(browser: browser)
+                Divider()
+            }
+            content.frame(maxWidth: .infinity, maxHeight: .infinity)
+            TransferList()
+        }
+        .navigationTitle(browser.connection?.name ?? "ODF S3")
+        .navigationSubtitle(browser.connection?.cluster.map { "on \($0)" } ?? "")
+        .searchable(text: $browser.filter, placement: .toolbar, prompt: browser.bucket == nil ? "Filter" : "Filter by prefix")
+        .toolbar {
+            ToolbarItemGroup {
+                Button("Download", systemImage: "arrow.down.to.line") { browser.download() }
+                    .disabled(browser.selectedObjects.isEmpty)
+                    .help("Download the selected objects")
+                Toggle("Inspector", systemImage: "sidebar.right", isOn: $browser.showsInspector).help("Show or hide the inspector")
+                Toggle("Request log", systemImage: "rectangle.bottomthird.inset.filled", isOn: $browser.showsLog).help("Show or hide the request log")
+            }
+        }
+    }
+
+    @ViewBuilder private var content: some View {
+        if let connection = browser.connection {
+            if browser.showsPlaceholders, let since = browser.loadingSince {
+                LoadingView(since: since, what: browser.bucket == nil ? "buckets" : "objects", server: connection.cluster ?? connection.host) { browser.cancelLoading() }
+            } else if case .failed(let error) = browser.phase {
+                if let problem = error as? CertificateProblem {
+                    CertificateView(problem) { browser.cancelLoading() } accept: { browser.accept($0, always: $1) }
+                } else {
+                    ErrorView(error, connection: connection) { perform($0, connection) }
+                }
+            } else if case .loaded = browser.phase, browser.rows.isEmpty, !browser.hasMore {
+                empty(connection)
+            } else {
+                list
+            }
+        } else if let problem = app.storeProblem {
+            StateView(title: "Can’t read the saved connections", text: problem) { EmptyView() }
+        } else if app.connections.isEmpty {
+            StateView(title: "Connect to your first S3 server", text: "Enter the details of any S3 server.") {
+                Button("New S3 connection") { browser.sheet = .newConnection }.keyboardShortcut(.defaultAction)
+            }
+        } else {
+            StateView(title: "No connection selected", text: "Choose one in the sidebar.") { EmptyView() }
+        }
+    }
+
+    private var list: some View {
+        VStack(spacing: 0) {
+            if browser.showsOnlyOpenedBuckets {
+                HStack {
+                    Label("These keys can’t list buckets. Showing the ones you opened by name.", systemImage: "info.circle").foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Open bucket by name") { browser.sheet = .openBucket }
+                }
+                .padding(.horizontal, 20).padding(.vertical, 8)
+                Divider()
+            }
+            ObjectTable(browser: browser)
+            Divider()
+            footer.font(.callout).foregroundStyle(.secondary).padding(.horizontal, 20).padding(.vertical, 7)
+        }
+    }
+
+    @ViewBuilder private var footer: some View {
+        HStack {
+            if let problem = browser.moreProblem, let connection = browser.connection {
+                Label("\(counts) shown. The rest didn’t load: \(Explanation(problem, connection: connection).title)", systemImage: "exclamationmark.triangle")
+                    .foregroundStyle(.red).lineLimit(2).help((problem as? S3Problem)?.report ?? problem.localizedDescription)
+                Spacer()
+                Button("Try again") { browser.retryMore() }.controlSize(.small)
+            } else {
+                Text(browser.hasMore ? "First \(counts), more load as you scroll" : counts).monospacedDigit()
+                Spacer()
+                if browser.selection.count > 1 { Text("\(browser.selection.count.formatted()) selected") }
+            }
+        }
+    }
+
+    private var counts: String {
+        var buckets = 0, folders = 0, objects = 0
+        for row in browser.rows { switch row.kind { case .bucket: buckets += 1; case .folder: folders += 1; case .object: objects += 1 } }
+        func text(_ count: Int, _ word: String) -> String? { count == 0 ? nil : "\(count.formatted()) \(word)\(count == 1 ? "" : "s")" }
+        return [text(buckets, "bucket"), text(folders, "folder"), text(objects, "object")].compactMap { $0 }.joined(separator: " and ")
+    }
+
+    @ViewBuilder private func empty(_ connection: S3Connection) -> some View {
+        if !browser.filter.isEmpty {
+            if browser.bucket == nil {
+                StateView(title: "No bucket name contains “\(browser.filter)”", text: "If the keys can’t list it, you can open it by name.") {
+                    Button("Clear filter") { browser.filter = "" }
+                    Button("Open bucket by name") { browser.sheet = .openBucket }
+                }
+            } else {
+                StateView(title: "No keys start with \(browser.prefix + browser.filter)",
+                          text: "The bucket may have objects under other prefixes. Prefixes are case-sensitive.") {
+                    Button("Clear prefix") { browser.filter = "" }
+                }
+            }
+        } else if browser.bucket == nil {
+            StateView(title: "No buckets", text: "The server answered, and these keys own no buckets. If you know the name of one they can open, open it directly.") {
+                Button("Open bucket by name") { browser.sheet = .openBucket }
+            }
+        } else if browser.prefix.isEmpty {
+            StateView(title: "This bucket is empty", text: "The server answered, and there are no objects in it.") { reload }
+        } else {
+            StateView(title: "This folder is empty", text: "No objects are stored under \(browser.prefix).") { reload }
+        }
+    }
+
+    private var reload: some View { Button("Reload") { browser.load() } }
+
+    private func perform(_ action: Explanation.Action, _ connection: S3Connection) {
+        switch action {
+        case .tryAgain: browser.load()
+        case .editConnection:
+            app.settingsTab = .connections
+            app.editedConnection = connection.id
+            openSettings()
+        case .openBucket: browser.sheet = .openBucket
+        case .openObject: browser.sheet = .openObject
+        case .dateSettings: openURL(URL(string: "x-apple.systempreferences:com.apple.Date-Time-Settings.extension")!)
+        case .copyDetails: break
+        }
+    }
+}
+
+struct Breadcrumbs: View {
+    let browser: BrowserModel
+
+    private var parts: [(name: String, bucket: String?, prefix: String)] {
+        guard let connection = browser.connection else { return [] }
+        var parts: [(String, String?, String)] = connection.bucket == nil ? [(connection.name, nil, "")] : []
+        guard let bucket = browser.bucket else { return parts }
+        parts.append((bucket, bucket, ""))
+        var prefix = ""
+        for name in browser.prefix.dropLast().split(separator: "/", omittingEmptySubsequences: false) where !browser.prefix.isEmpty {
+            prefix += name + "/"
+            parts.append((name.isEmpty ? "(no name)" : String(name), bucket, prefix))
+        }
+        return parts
+    }
+
+    var body: some View {
+        ScrollView(.horizontal) {
+            HStack(spacing: 6) {
+                ForEach(Array(parts.enumerated()), id: \.offset) { index, part in
+                    if index > 0 { Text("/").foregroundStyle(.secondary).accessibilityHidden(true) }
+                    if index == parts.count - 1 {
+                        Text(part.name).fontWeight(.medium)
+                    } else {
+                        Button(part.name) { browser.go(to: part.bucket, prefix: part.prefix) }.buttonStyle(.link)
+                    }
+                }
+            }
+            .padding(.horizontal, 20).padding(.vertical, 9)
+        }
+        .scrollIndicators(.never)
+        .defaultScrollAnchor(.trailing, for: .sizeChanges)
+        .accessibilityLabel("Path")
+    }
+}
+
+/// Asks for one name.
+struct NameSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    let title: String, label: String, hint: String
+    let open: (String) -> Void
+    @State private var name = ""
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text(title).font(.title3.weight(.semibold))
+            TextField(label, text: $name).textFieldStyle(.roundedBorder).monospaced()
+            Text(hint).font(.callout).foregroundStyle(.secondary)
+            HStack {
+                Spacer()
+                Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Open") {
+                    dismiss()
+                    open(name.trimmingCharacters(in: .whitespacesAndNewlines))
+                }
+                .keyboardShortcut(.defaultAction)
+                .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+        }
+        .padding(20)
+        .frame(width: 420)
+    }
+}
+
+extension FocusedValues {
+    @Entry var browser: BrowserModel?
+}

@@ -59,4 +59,15 @@ import Testing
         dump(connection, to: &dumped)
         #expect(!"\(connection) \(String(reflecting: connection)) \(dumped)".contains("SENTINEL"))
     }
+
+    @Test func choices() {
+        func choices(_ issues: [CertificateIssue]) -> [CertificateProblem.Choice] {
+            CertificateProblem(host: "h", port: 443, certificate: certificate(), issues: issues).choices
+        }
+        #expect(choices([.untrusted]) == [.connectOnce, .alwaysTrust])
+        #expect(choices([.expired]) == [.connectAnyway])
+        #expect(choices([.untrusted, .wrongHost]) == [.connectAnyway])
+        #expect(choices([.changed(accepted: "AA"), .untrusted]) == [.reviewNew])
+        #expect(CertificateProblem(host: "h", port: 443, certificate: certificate(), issues: [.changed(accepted: "AA")]).reviewed.issues == [.untrusted])
+    }
 }
