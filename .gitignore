@@ -8,3 +8,4 @@ kubeconfig
 *.p12
 *.provisionprofile
 *.mobileprovision
+ODF S3.xcodeproj/

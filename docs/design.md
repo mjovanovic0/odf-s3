@@ -284,5 +284,5 @@ The design holds up in Swift. Documentation, the AWS SDK source code and a compa
 ### Checks left for the first days of building
 
 - [ ] List, upload and delete in a test bucket on MCG and on RGW
-- [ ] Read a kubeconfig that uses a client certificate, which is harder in Swift than a token
-- [ ] Show one bucket in Finder with the app closed
+- [x] Read a kubeconfig that uses a client certificate, which is harder in Swift than a token
+- [x] Show one bucket in Finder with the app closed

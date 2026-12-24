@@ -1,0 +1,71 @@
+name: ODF S3
+options:
+  bundleIdPrefix: net.jovanovich
+  deploymentTarget: {macOS: "27.0"}
+  createIntermediateGroups: true
+packages:
+  Core: {path: Core}
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    DEVELOPMENT_TEAM: YL894YQUZQ
+    CODE_SIGN_STYLE: Automatic
+    ENABLE_HARDENED_RUNTIME: YES
+    MARKETING_VERSION: "0.1"
+    CURRENT_PROJECT_VERSION: "1"
+    ARCHS: arm64
+targets:
+  ODF S3:
+    type: application
+    platform: macOS
+    sources: [App]
+    dependencies:
+      - {package: Core, product: S3Core}
+      - {package: Core, product: KubeCore}
+      - target: S3Finder
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: net.jovanovich.odf-s3
+        PRODUCT_NAME: ODF S3
+        PRODUCT_MODULE_NAME: ODFS3
+    info:
+      path: App/Info.plist
+      properties: &shared
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        KeychainGroup: $(AppIdentifierPrefix)net.jovanovich.odf-s3
+        # The app checks certificates itself, and servers without TLS are allowed.
+        NSAppTransportSecurity: {NSAllowsArbitraryLoads: true}
+    entitlements:
+      path: App/App.entitlements
+      properties:
+        com.apple.security.application-groups: [$(TeamIdentifierPrefix)net.jovanovich.odf-s3]
+        keychain-access-groups: [$(AppIdentifierPrefix)net.jovanovich.odf-s3]
+  S3Finder:
+    type: app-extension
+    platform: macOS
+    sources: [Finder]
+    dependencies:
+      - {package: Core, product: S3Core}
+      - sdk: FileProvider.framework
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: net.jovanovich.odf-s3.finder
+        PRODUCT_NAME: S3Finder
+    info:
+      path: Finder/Info.plist
+      properties:
+        <<: *shared
+        CFBundleDisplayName: ODF S3
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.fileprovider-nonui
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).FinderExtension
+          NSExtensionFileProviderDocumentGroup: $(TeamIdentifierPrefix)net.jovanovich.odf-s3
+          NSExtensionFileProviderSupportsEnumeration: true
+    entitlements:
+      path: Finder/Finder.entitlements
+      properties:
+        com.apple.security.app-sandbox: true
+        com.apple.security.network.client: true
+        com.apple.security.application-groups: [$(TeamIdentifierPrefix)net.jovanovich.odf-s3]
+        keychain-access-groups: [$(AppIdentifierPrefix)net.jovanovich.odf-s3]
