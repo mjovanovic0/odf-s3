@@ -29,6 +29,8 @@ enum PF {
     }
 
     static let radius = 16.0, smallRadius = 6.0
+    /// The bar at the bottom of a panel. Panels side by side need the same one, so that their lines meet.
+    static let barHeight = 38.0
 
     enum Face: String { case regular = "RedHatText-Regular", medium = "RedHatText-Medium", semibold = "RedHatText-SemiBold", display = "RedHatDisplay-SemiBold", mono = "RedHatMono-Regular" }
     static func font(_ face: Face, _ size: CGFloat) -> NSFont { NSFont(name: face.rawValue, size: size) ?? .systemFont(ofSize: size) }

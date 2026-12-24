@@ -133,7 +133,7 @@ struct Sidebar: View {
                 .help("Add a connection")
             Spacer()
         }
-        .padding(12)
+        .padding(.horizontal, 12).frame(height: PF.barHeight)
     }
 
     private func edit(_ id: S3Connection.ID?) {
@@ -240,7 +240,7 @@ struct BrowserView: View {
             case .gallery: GalleryView(browser: browser)
             }
             Divider()
-            footer.font(.callout).foregroundStyle(.secondary).padding(.horizontal, 20).padding(.vertical, 7)
+            footer.font(.callout).foregroundStyle(.secondary).padding(.horizontal, 20).frame(minHeight: PF.barHeight)
         }
     }
 
