@@ -149,8 +149,14 @@ func load(_ path: String, _ context: String) async throws -> KubeClient {
     }
 }
 
-/// The only bucket the user has allowed for uploads and deletes.
-let testBucket = "odf-s3-test"
+/// The only bucket for uploads and deletes. There is no default, because a wrong guess can change real data.
+enum TestBucket {
+    static let name: String = {
+        if let name = ProcessInfo.processInfo.environment["ODF_S3_TEST_BUCKET"], !name.isEmpty { return name }
+        print("Set ODF_S3_TEST_BUCKET to the name of a bucket made for tests.")
+        exit(2)
+    }()
+}
 
 @MainActor func s3(_ path: String, _ context: String) async throws {
     let connection = try await testClaim(load(path, context))
@@ -162,10 +168,10 @@ let testBucket = "odf-s3-test"
     var created: [String] = []
 
     await check("List the bucket") {
-        let page = try await service.list(bucket: testBucket)
+        let page = try await service.list(bucket: TestBucket.name)
         return "\(page.folders.count) folders and \(page.objects.count) objects at the top level"
     }
-    await check("Versioning") { try await service.versioning(bucket: testBucket) ?? "off" }
+    await check("Versioning") { try await service.versioning(bucket: TestBucket.name) ?? "off" }
 
     var random = SystemRandomNumberGenerator()
     func bytes(_ count: Int) -> Data {
@@ -186,32 +192,32 @@ let testBucket = "odf-s3-test"
             let source = folder.appending(path: "source"), target = folder.appending(path: "target"), key = prefix + name
             try data.write(to: source)
             created.append(key)
-            try await service.upload(source, bucket: testBucket, key: key, contentEncoding: encoding)
+            try await service.upload(source, bucket: TestBucket.name, key: key, contentEncoding: encoding)
             let parent = String(key[...key.lastIndex(of: "/")!])
-            let listed = try await service.list(bucket: testBucket, prefix: parent).objects.first { $0.key == key }
+            let listed = try await service.list(bucket: TestBucket.name, prefix: parent).objects.first { $0.key == key }
             try expect(listed?.size == Int64(data.count), "listed size \(listed?.size ?? -1), expected \(data.count)")
-            try await service.download(bucket: testBucket, key: key, to: target)
+            try await service.download(bucket: TestBucket.name, key: key, to: target)
             let copy = try Data(contentsOf: target)
             try expect(SHA256.hash(data: copy) == SHA256.hash(data: data), "content differs: \(copy.count) of \(data.count) bytes")
             return "\(data.count) bytes"
         }
     }
     await check("Listing pages") {
-        let first = try await service.list(bucket: testBucket, prefix: prefix, limit: 2)
+        let first = try await service.list(bucket: TestBucket.name, prefix: prefix, limit: 2)
         try expect(first.next != nil, "no continuation token")
-        let second = try await service.list(bucket: testBucket, prefix: prefix, after: first.next)
+        let second = try await service.list(bucket: TestBucket.name, prefix: prefix, after: first.next)
         let total = first.folders.count + first.objects.count + second.folders.count + second.objects.count
         try expect(total == created.count, "\(total) entries")
         return "\(total) entries in 2 pages"
     }
-    await changes(service, bucket: testBucket, prefix: prefix + "changes/", folder: folder)
-    await finder(connection, bucket: testBucket, prefix: prefix + "finder/", folder: folder)
+    await changes(service, bucket: TestBucket.name, prefix: prefix + "changes/", folder: folder)
+    await finder(connection, bucket: TestBucket.name, prefix: prefix + "finder/", folder: folder)
     await check("Delete what was created") {
         for key in created {
             precondition(key.hasPrefix(prefix))
-            try await service.delete(bucket: testBucket, key: key)
+            try await service.delete(bucket: TestBucket.name, key: key)
         }
-        let left = try await service.list(bucket: testBucket, prefix: prefix)
+        let left = try await service.list(bucket: TestBucket.name, prefix: prefix)
         try expect(left.folders.isEmpty && left.objects.isEmpty, "\(left.objects.count) objects left under \(prefix)")
         return "\(created.count) objects"
     }
@@ -454,9 +460,9 @@ final class FoundKeys: Sendable {
     guard let id = UUID(uuidString: run) else { throw Unexpected(description: "not the ID of a run") }
     let service = try await S3Service(testClaim(load(path, context))), prefix = "s3dev-check/\(id.uuidString.lowercased())/", found = FoundKeys()
     await check("Remove what run \(id) left") {
-        try await service.listAll(bucket: testBucket, prefix: prefix) { found.add($0.map(\.key)) }
+        try await service.listAll(bucket: TestBucket.name, prefix: prefix) { found.add($0.map(\.key)) }
         for key in found.all { print("      \(key)") }
-        for key in found.all { try await service.delete(bucket: testBucket, key: key) }
+        for key in found.all { try await service.delete(bucket: TestBucket.name, key: key) }
         return "\(found.all.count) objects"
     }
 }
@@ -464,10 +470,10 @@ final class FoundKeys: Sendable {
 /// Finds the allowed claim by discovery, and reads only its Secret.
 @MainActor func testClaim(_ client: KubeClient) async throws -> S3Connection {
     let report = try await Discovery(client).run()
-    guard let found = report.connections.first(where: { $0.id == "claim/openshift-storage/\(testBucket)" }), found.bucket == testBucket,
+    guard let found = report.connections.first(where: { $0.id == "claim/openshift-storage/\(TestBucket.name)" }), found.bucket == TestBucket.name,
           let host = found.host, case .known(let endpoint) = report.endpoints[host] else { throw Unexpected(description: "the test claim wasn't found") }
     let keys = try await Discovery.keys(secret: found.secret, namespace: found.namespace, on: client)
-    return S3Connection(name: testBucket, endpoint: endpoint, accessKey: keys.access, secretKey: keys.secret, bucket: testBucket)
+    return S3Connection(name: TestBucket.name, endpoint: endpoint, accessKey: keys.access, secretKey: keys.secret, bucket: TestBucket.name)
 }
 
 /// Discovery on a real cluster. Reads no Secret except the allowed one.
@@ -482,7 +488,7 @@ final class FoundKeys: Sendable {
     }
     await check("Keys of the test claim open its bucket through the Route") {
         let connection = try await testClaim(client)
-        let page = try await S3Service(connection).list(bucket: testBucket)
+        let page = try await S3Service(connection).list(bucket: TestBucket.name)
         return "\(page.folders.count) folders at \(connection.endpoint.host() ?? "")"
     }
 }

@@ -52,7 +52,7 @@ The four cores are modules of one package, `Core`, so the AWS SDK is built once.
 | `cd Core && swift test` | Unit tests |
 | `Core/Scripts/check-browse.sh`, `check-discovery.sh`, `check-local.sh` | Checks against local servers. Run `swift build` in `Core` first. |
 | `Core/.build/debug/Checks discover KUBECONFIG CONTEXT` | Discovery on a real cluster, reading only the agreed Secret |
-| `Core/.build/debug/Checks s3 KUBECONFIG CONTEXT` | Checks against the agreed test bucket |
+| `ODF_S3_TEST_BUCKET=NAME Core/.build/debug/Checks s3 KUBECONFIG CONTEXT` | Checks against a test bucket. Its claim must be in `openshift-storage`. |
 
 ## Text in the app
 
@@ -87,7 +87,6 @@ Upload, overwrite, delete, tags, progress and folder download are drawn in `docs
 - **Clusters are read-only.** Only `get`, `list` and `auth can-i`. Never create, change or delete anything on a cluster.
 - **Never print secret values**, tokens or keys, in output, logs, tests or commits. Show key names only.
 - **Upload and delete only in a test bucket the user has named.** If no test bucket has been named, ask.
-- **Don't touch the installed `/Applications/S3.app`.** It is a different app, S3 Files (`dk.andersborum.s3`).
 - Don't commit kubeconfigs, signing files or provisioning profiles.
 
 ## Milestones
@@ -115,4 +114,6 @@ Write unit tests for kubeconfig parsing, Route mapping, certificate decisions an
 - Finder asks before a delete. The delete warning of macOS stays on too.
 - Finder accepts only certificates that the user marked "Always trust", because nobody can be asked there.
 - A connection that opens several buckets shows them as the first level of the object list.
-- Git: local only, commits on `master`. There is no remote yet.
+- Git: commits on `master`, pushed to the public repository `mjovanovic0/odf-s3`. No branches, no pipelines for now.
+- Upload and delete tests run only in the bucket that `ODF_S3_TEST_BUCKET` names.
+- Private notes, such as names of clusters and buckets, are in `CLAUDE.local.md`. They must never be in a commit.

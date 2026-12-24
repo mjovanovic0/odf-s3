@@ -9,3 +9,6 @@ kubeconfig
 *.provisionprofile
 *.mobileprovision
 ODF S3.xcodeproj/
+
+# Private notes
+CLAUDE.local.md

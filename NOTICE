@@ -1,0 +1,24 @@
+ODF S3
+Copyright 2026 Milan Jovanovic
+
+This product includes or uses work of others:
+
+Red Hat Display, Red Hat Text and Red Hat Mono (App/Fonts)
+  Copyright 2021 The Red Hat Project Authors
+  SIL Open Font License 1.1, see App/Fonts/OFL.txt
+  https://github.com/RedHatOfficial/RedHatFont
+
+PatternFly (colours and sizes in App/Look)
+  Copyright (c) 2019 Red Hat, Inc.
+  MIT License
+  https://github.com/patternfly/patternfly
+
+AWS SDK for Swift (used as a package)
+  Copyright Amazon.com, Inc. or its affiliates
+  Apache License 2.0
+  https://github.com/awslabs/aws-sdk-swift
+
+Yams (used as a package)
+  Copyright (c) 2016 JP Simard
+  MIT License
+  https://github.com/jpsim/Yams
