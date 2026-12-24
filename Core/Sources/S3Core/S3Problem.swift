@@ -43,7 +43,7 @@ public struct S3Problem: Error, Equatable, Sendable {
         case notFound
         /// With the right region, when the server names it.
         case wrongRegion(String?)
-        /// The object changed while it was being read.
+        /// The object changed while it was read, or the file while it was uploaded.
         case changed
         case notSupported
         case busy
@@ -84,6 +84,7 @@ public struct S3Problem: Error, Equatable, Sendable {
         case "PermanentRedirect", "AuthorizationHeaderMalformed", "IllegalLocationConstraintException": .wrongRegion(nil)
         case "PreconditionFailed": .changed
         case "NotImplemented": .notSupported
+        case "NoSuchUpload": .other
         case "SlowDown": .busy
         default:
             switch status {

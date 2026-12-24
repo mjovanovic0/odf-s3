@@ -93,7 +93,7 @@ struct ObjectGrid: NSViewRepresentable {
                 self.version = version
                 rows = new
                 grid.reloadData()
-                grid.scroll(.zero)
+                if !listing.keepsPosition { grid.scroll(.zero) }
             } else if new.count > rows.count {
                 let added = rows.count..<new.count
                 rows = new

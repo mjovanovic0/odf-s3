@@ -38,6 +38,18 @@ struct MainWindow: View {
                 }
             }
         }
+        .background {
+            // A view can have one sheet only.
+            Color.clear.sheet(item: $browser.dialog) { dialog in
+                switch dialog {
+                case .overwrite(let question): OverwriteSheet(question: question)
+                case .delete(let question): DeleteSheet(question: question)
+                case .tags(let editor): TagSheet(editor: editor)
+                case .failures(let transfer): FailuresSheet(transfer: transfer)
+                }
+            }
+        }
+        .onChange(of: app.transfers.lastChange) { if let change = app.transfers.lastChange { browser.contentsChanged(change) } }
         .onChange(of: browser.connection) { old, _ in browser.connectionsChanged(from: old) }
         .task {
             guard browser.connectionID == nil else { return }
@@ -119,7 +131,13 @@ struct BrowserView: View {
                 Divider()
             }
             content.frame(maxWidth: .infinity, maxHeight: .infinity)
-            TransferList()
+                .overlay { if browser.isDropTarget, let bucket = browser.bucket { DropArea(prefix: browser.prefix, bucket: bucket, connection: browser.connection) } }
+                .dropDestination(for: URL.self) { urls, _ in
+                    guard let target = browser.uploadTarget else { return false }
+                    browser.upload(urls.filter(\.isFileURL), to: target)
+                    return true
+                } isTargeted: { browser.isDropTarget = $0 }
+            TransferList(browser: browser)
         }
         .navigationTitle(browser.connection?.name ?? "ODF S3")
         .navigationSubtitle(browser.connection?.cluster.map { "on \($0)" } ?? "")
@@ -135,9 +153,12 @@ struct BrowserView: View {
                 .accessibilityValue(browser.style.title).help("Choose how to show the objects")
             }
             ToolbarItemGroup {
+                Button("Upload", systemImage: "arrow.up.to.line") { browser.chooseUpload() }
+                    .disabled(browser.bucket == nil)
+                    .help("Upload files and folders to the open folder")
                 Button("Download", systemImage: "arrow.down.to.line") { browser.download() }
-                    .disabled(browser.selectedObjects.isEmpty)
-                    .help("Download the selected objects")
+                    .disabled(!browser.hasChosenRows)
+                    .help("Download the selected objects and folders")
                 Toggle("Inspector", systemImage: "sidebar.right", isOn: $browser.showsInspector).help("Show or hide the inspector")
                 Toggle("Request log", systemImage: "rectangle.bottomthird.inset.filled", isOn: $browser.showsLog).help("Show or hide the request log")
             }
@@ -251,7 +272,10 @@ struct BrowserView: View {
                 Button("Open bucket by name") { browser.sheet = .openBucket }
             }
         } else if browser.prefix.isEmpty {
-            StateView(title: "This bucket is empty", text: "The server answered, and there are no objects in it.") { reload }
+            StateView(title: "This bucket is empty", text: "The server answered, and there are no objects in it.") {
+                Button("Upload files") { browser.chooseUpload() }
+                reload
+            }
         } else {
             StateView(title: "This folder is empty", text: "No objects are stored under \(browser.prefix).") { reload }
         }

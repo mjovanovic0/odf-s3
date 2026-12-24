@@ -16,4 +16,4 @@ python3 -I "$root/Core/Scripts/fake_kube.py" $((port + 3)) $port "$dir/crt" "$di
 for p in $port $((port + 2)); do
   for _ in $(seq 100); do nc -z 127.0.0.1 $p 2>/dev/null && break; sleep 0.1; done
 done
-open -n -W --env ODF_S3_DEMO="$(IFS='|'; echo "--demo|$port|--kubeconfig|$dir/kubeconfig${*:+|$*}")" "$root/build/DerivedData/Build/Products/Debug/ODF S3.app"
+open -n -W --env ODF_S3_DEMO="$(IFS='|'; echo "--demo|$port|--kubeconfig|$dir/kubeconfig${*:+|$*}")" "$root/build/DerivedData/Build/Products/Debug/ODF S3.app" --args -ApplePersistenceIgnoreState YES

@@ -1,6 +1,7 @@
 // Checks against real servers. Prints results only: never a key, token or secret value.
 import CryptoKit
 import Foundation
+import Synchronization
 import KubeCore
 import S3Core
 
@@ -202,6 +203,7 @@ let testBucket = "odf-s3-test"
         try expect(total == created.count, "\(total) entries")
         return "\(total) entries in 2 pages"
     }
+    await changes(service, bucket: testBucket, prefix: prefix + "changes/", folder: folder)
     await check("Delete what was created") {
         for key in created {
             precondition(key.hasPrefix(prefix))
@@ -211,6 +213,71 @@ let testBucket = "odf-s3-test"
         try expect(left.folders.isEmpty && left.objects.isEmpty, "\(left.objects.count) objects left under \(prefix)")
         return "\(created.count) objects"
     }
+}
+
+/// Changes objects under `prefix` only, which must be new, and removes them again.
+@MainActor func changes(_ service: S3Service, bucket: String, prefix: String, folder: URL) async {
+    precondition(prefix.hasSuffix("/") && prefix.count > 1)
+    func keys() async throws -> [String] {
+        let found = FoundKeys()
+        try await service.listAll(bucket: bucket, prefix: prefix) { page in found.add(page.map(\.key)) }
+        return found.all
+    }
+    let set = folder.appending(path: "set")
+    await check("Upload a folder of 12 files, with a content type") {
+        for index in 0..<12 {
+            let file = set.appending(path: index < 6 ? "file \(index).json" : "sub/š & <\(index)>.txt")
+            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data("{\"n\": \(index)}".utf8).write(to: file)
+        }
+        let plan = UploadPlan.items(for: [set], into: prefix)
+        for item in plan.items { try await service.upload(item.file, bucket: bucket, key: item.key, contentType: "application/json") }
+        let stored = try await keys()
+        try expect(Set(stored) == Set(plan.items.map(\.key)) && stored.count == 12, "\(stored.count) stored")
+        let object = try await service.existing(bucket: bucket, key: prefix + "set/file 0.json")
+        try expect(object?.contentType == "application/json", object?.contentType ?? "no type")
+        try expect(try await service.existing(bucket: bucket, key: prefix + "set/nothing") == nil, "a missing key exists")
+        return nil
+    }
+    await check("Tags: write, read, remove") {
+        let key = prefix + "set/file 0.json", tags = ["team": "platform", "note": "a & b <c> = š"]
+        try await service.setTags(tags, bucket: bucket, key: key)
+        let read = try await service.tags(bucket: bucket, key: key)
+        try expect(read == tags, "\(read)")
+        try await service.setTags([:], bucket: bucket, key: key)
+        try expect(try await service.tags(bucket: bucket, key: key).isEmpty, "tags are left")
+        return nil
+    }
+    await check("A cancelled upload leaves nothing behind") {
+        let file = folder.appending(path: "large"), before = try await service.unfinishedUploads(bucket: bucket, prefix: prefix)
+        try Data(count: 40 << 20).write(to: file)
+        let task = Task {
+            try await service.upload(file, bucket: bucket, key: prefix + "cancelled") { sent in
+                if sent >= 8 << 20 { withUnsafeCurrentTask { $0?.cancel() } }
+            }
+        }
+        do { try await task.value } catch is CancellationError {}
+        let after = try await service.unfinishedUploads(bucket: bucket, prefix: prefix)
+        try expect(after == before, "\(after) unfinished uploads, before \(before)")
+        try expect(try await service.existing(bucket: bucket, key: prefix + "cancelled") == nil, "the object exists")
+        return nil
+    }
+    await check("Delete in one request") {
+        let found = try await keys()
+        precondition(found.allSatisfy { $0.hasPrefix(prefix) } && found.count <= S3Service.deleteLimit)
+        let failures = try await service.delete(bucket: bucket, keys: found)
+        try expect(failures.isEmpty, "\(failures.map(\.error))")
+        let left = try await keys()
+        try expect(left.isEmpty, "\(left.count) left")
+        return "\(found.count) objects"
+    }
+}
+
+/// Collects keys from a sendable closure.
+final class FoundKeys: Sendable {
+    private let keys = Mutex<[String]>([])
+    var all: [String] { keys.withLock { $0 } }
+    func add(_ new: [String]) { keys.withLock { $0 += new } }
 }
 
 /// Finds the allowed claim by discovery, and reads only its Secret.
@@ -363,6 +430,47 @@ final class Entries: @unchecked Sendable {
         object.etag = "\"old\""
         let stale = object
         return try await problem(.changed) { _ = try await demo.read(bucket: bucket, stale, count: 5) }
+    }
+    let folder = FileManager.default.temporaryDirectory.appending(path: "odf-s3-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    await changes(demo, bucket: "empty", prefix: "check/", folder: folder)
+    let batches = entries.all.filter { $0.call.operation == "DeleteObjects" }
+    await check("Delete in one request really is one") {
+        try expect(batches.map(\.status) == [200], "\(batches.map(\.status))")
+        try expect(batches[0].awsCLI.contains("delete-objects"), batches[0].awsCLI)
+        return nil
+    }
+    await check("Objects that can't be deleted are named, the others are deleted") {
+        let failures = try await demo.delete(bucket: "versioned", keys: ["docs/a.txt", "locked/keep.txt", "docs/b.txt"])
+        try expect(failures.map(\.key) == ["locked/keep.txt"] && (failures[0].error as? S3Problem)?.kind == .denied, "\(failures)")
+        try expect(try await demo.list(bucket: "versioned").folders == ["locked/"], "docs/ is still there")
+        return nil
+    }
+    await check("Upload denied") {
+        let file = folder.appending(path: "small")
+        try Data("x".utf8).write(to: file)
+        return try await problem(.denied) { try await demo.upload(file, bucket: "versioned", key: "locked/new.txt") }
+    }
+    await check("A file that changes during the upload is not stored") {
+        let file = folder.appending(path: "growing")
+        try Data(count: 20 << 20).write(to: file)
+        _ = try await problem(.changed) {
+            try await demo.upload(file, bucket: "empty", key: "growing") { sent in
+                guard sent == 8 << 20, let handle = try? FileHandle(forWritingTo: file) else { return }
+                _ = try? handle.seekToEnd()
+                try? handle.write(contentsOf: Data("more".utf8))
+                try? handle.close()
+            }
+        }
+        try expect(try await demo.existing(bucket: "empty", key: "growing") == nil, "it was stored")
+        try expect(try await demo.unfinishedUploads(bucket: "empty") == 0, "an upload is left")
+        return nil
+    }
+    await check("Versioning") {
+        let states = [try await demo.versioning(bucket: "versioned"), try await demo.versioning(bucket: "empty")]
+        try expect(states == ["Enabled", nil], "\(states)")
+        return nil
     }
     await check("Rejected keys") { try await problem(.keysRejected) { _ = try await service("wrong").buckets() } }
     await check("Clock") { try await problem(.clockDiffers) { _ = try await service("clock").buckets() } }

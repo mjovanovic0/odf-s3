@@ -8,6 +8,9 @@ struct InspectorView: View {
     /// In Columns, the last column shows the same details.
     var isColumn = false
     @State private var model = PreviewModel(isSmall: true)
+    @State private var tags: Result<[String: String], any Error>?
+
+    private struct TagRequest: Equatable { var location: ObjectLocation?, changes: Int }
 
     private var location: ObjectLocation? {
         guard isColumn || browser.showsInspector, browser.selection.count == 1, let key = browser.selectedObjects.first?.key else { return nil }
@@ -25,6 +28,17 @@ struct InspectorView: View {
         }
         .onChange(of: location, initial: true) { model.show(location, app: app) }
         .onDisappear { model.close() }
+        .task(id: TagRequest(location: location, changes: app.tagChanges)) {
+            tags = nil
+            guard let location else { return }
+            do {
+                // Arrow keys can pass over many objects.
+                try await Task.sleep(for: .milliseconds(200))
+                let found = try await app.service(location.connection).tags(bucket: location.bucket, key: location.key)
+                try Task.checkCancellation()
+                tags = .success(found)
+            } catch { if !Task.isCancelled { tags = .failure(error) } }
+        }
     }
 
     private func details(_ location: ObjectLocation, _ listed: S3Object) -> some View {
@@ -41,6 +55,20 @@ struct InspectorView: View {
                 if let encoding = object.contentEncoding, !encoding.isEmpty { line("Encoding", encoding) }
                 if let version = object.versionID, version != "null" { line("Version", version, isCode: true) }
                 ForEach(object.metadata.sorted { $0.key < $1.key }, id: \.key) { line($0.key, $0.value) }
+            }
+            HStack {
+                Text("Tags").font(.headline)
+                Spacer()
+                Button("Edit tags") { browser.editTags(location) }.controlSize(.small)
+            }
+            switch tags {
+            case nil: ProgressView().controlSize(.small)
+            case .success(let tags) where tags.isEmpty: Text("No tags").font(.callout).foregroundStyle(.secondary)
+            case .success(let tags):
+                Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 12, verticalSpacing: 8) {
+                    ForEach(tags.sorted { $0.key < $1.key }, id: \.key) { line($0.key, $0.value) }
+                }
+            case .failure(let error): Text(Explanation.reason(error, connection: location.connection)).font(.callout).foregroundStyle(.secondary)
             }
             Text("Preview").font(.headline)
             preview(location)

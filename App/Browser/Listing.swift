@@ -29,6 +29,8 @@ final class Listing: Identifiable {
     private(set) var rows: [Row] = []
     /// Changes when the rows are replaced, and stays when more are added at the end.
     private(set) var version = 0
+    /// The last change of `version` was a refresh of the same place, so the view must not scroll to the top.
+    private(set) var keepsPosition = false
     private(set) var phase = Phase.idle
     private(set) var hasMore = false
     private(set) var moreProblem: (any Error)?
@@ -125,6 +127,33 @@ final class Listing: Identifiable {
         }
     }
 
+    /// Reads as many rows again as there are now. The old rows stay until then.
+    func refresh() {
+        guard case .loaded = phase, let connection, let bucket else { return load() }
+        task?.cancel()
+        isLoadingMore = false
+        let wanted = rows.count, prefix = prefix, filter = filter
+        task = Task {
+            do {
+                let service = try app.service(connection)
+                var found: [Row] = [], token: String?
+                repeat {
+                    let page = try await service.list(bucket: bucket, prefix: prefix + filter, after: token)
+                    found += rows(of: page)
+                    token = page.next
+                } while token != nil && found.count < wanted
+                try Task.checkCancellation()
+                replaceRows(found, keepsPosition: true)
+                nextToken = token
+                hasMore = token != nil
+                moreProblem = nil
+            } catch {
+                guard !Task.isCancelled else { return }
+                moreProblem = error
+            }
+        }
+    }
+
     private func loadBuckets(_ service: S3Service, _ connection: S3Connection) async throws {
         let opened = connection.openedBuckets ?? []
         func row(_ name: String, _ created: Date? = nil) -> Row { Row(kind: .bucket, id: name, name: name, modified: created) }
@@ -197,8 +226,9 @@ final class Listing: Identifiable {
         }
     }
 
-    private func replaceRows(_ new: [Row]) {
+    private func replaceRows(_ new: [Row], keepsPosition: Bool = false) {
         rows = new
+        self.keepsPosition = keepsPosition
         version += 1
         nextToken = nil
         hasMore = false

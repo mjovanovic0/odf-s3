@@ -19,6 +19,8 @@ final class AppModel {
     private(set) var clusters: [SavedCluster] = []
     var editedCluster: SavedCluster.ID?
     let transfers = Transfers()
+    /// Counts saved tags, so that inspectors read them again.
+    var tagChanges = 0
 
     @ObservationIgnored private let store: any ConnectionStoring
     @ObservationIgnored private var services: [S3Connection.ID: S3Service] = [:]

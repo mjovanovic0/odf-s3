@@ -58,7 +58,7 @@ final class PreviewPanel: NSObject, NSWindowDelegate {
 
     private func download() {
         guard let browser, let location = model.location else { return }
-        Downloads.ask(for: [location], app: browser.app, window: panel)
+        Downloads.ask(for: location, app: browser.app, window: panel)
     }
 
     /// Space and Escape close, the arrows move on, as in Finder.

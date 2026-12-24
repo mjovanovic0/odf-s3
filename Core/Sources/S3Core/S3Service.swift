@@ -49,8 +49,8 @@ public final class S3Service: Sendable {
     /// Multipart parts and download ranges. S3 needs at least 5 MB for every part but the last.
     public static let partSize = 8 * 1024 * 1024
 
-    private let connection: S3Connection
-    private let client: S3Client
+    let connection: S3Connection
+    let client: S3Client
     /// Reads objects that `URLSession` would unpack on the way.
     private let rawClient: S3Client
 
@@ -76,7 +76,7 @@ public final class S3Service: Sendable {
         rawClient = try client(RawTransport(trust: TrustCheck(accepted: accepted, authorities: [])))
     }
 
-    private func perform<T: Sendable>(_ operation: String, _ bucket: String? = nil, _ target: String = "", options: [String] = [],
+    func perform<T: Sendable>(_ operation: String, _ bucket: String? = nil, _ target: String = "", options: [String] = [],
                                       _ body: () async throws -> T) async throws -> T {
         let call = S3Call(operation: operation, bucket: bucket, target: target, options: options)
         do {
@@ -175,58 +175,6 @@ public final class S3Service: Sendable {
     public func versioning(bucket: String) async throws -> String? {
         try await perform("GetBucketVersioning", bucket) {
             try await client.getBucketVersioning(input: GetBucketVersioningInput(bucket: bucket)).status?.rawValue
-        }
-    }
-
-    // MARK: Changing
-
-    /// Uploads a file, in parts when it is larger than one part.
-    public func upload(_ file: URL, bucket: String, key: String, contentType: String? = nil,
-                       contentEncoding: String? = nil) async throws {
-        let handle = try FileHandle(forReadingFrom: file)
-        defer { try? handle.close() }
-        let first = try handle.read(upToCount: Self.partSize) ?? Data()
-        guard first.count == Self.partSize else {
-            _ = try await perform("PutObject", bucket, key, options: ["--key", key, "--body", file.lastPathComponent]) {
-                try await client.putObject(input: PutObjectInput(
-                    body: .data(first), bucket: bucket, contentEncoding: contentEncoding, contentType: contentType, key: key))
-            }
-            return
-        }
-
-        let started = try await perform("CreateMultipartUpload", bucket, key, options: ["--key", key]) {
-            try await client.createMultipartUpload(input: CreateMultipartUploadInput(
-                bucket: bucket, contentEncoding: contentEncoding, contentType: contentType, key: key))
-        }
-        guard let id = started.uploadId else { throw URLError(.badServerResponse) }
-        do {
-            var parts: [S3ClientTypes.CompletedPart] = [], data = first, number = 1
-            while !data.isEmpty {
-                let part = try await perform("UploadPart", bucket, key, options: ["--key", key, "--part-number", "\(number)", "--upload-id", id]) {
-                    [data, number] in
-                    try await client.uploadPart(input: UploadPartInput(
-                        body: .data(data), bucket: bucket, key: key, partNumber: number, uploadId: id))
-                }
-                parts.append(.init(eTag: part.eTag, partNumber: number))
-                data = try handle.read(upToCount: Self.partSize) ?? Data()
-                number += 1
-            }
-            _ = try await perform("CompleteMultipartUpload", bucket, key, options: ["--key", key, "--upload-id", id]) { [parts] in
-                try await client.completeMultipartUpload(input: CompleteMultipartUploadInput(
-                    bucket: bucket, key: key, multipartUpload: .init(parts: parts), uploadId: id))
-            }
-        } catch {
-            // Unfinished parts take up space without showing in any listing.
-            _ = try? await perform("AbortMultipartUpload", bucket, key, options: ["--key", key, "--upload-id", id]) {
-                try await client.abortMultipartUpload(input: AbortMultipartUploadInput(bucket: bucket, key: key, uploadId: id))
-            }
-            throw error
-        }
-    }
-
-    public func delete(bucket: String, key: String) async throws {
-        _ = try await perform("DeleteObject", bucket, key, options: ["--key", key]) {
-            try await client.deleteObject(input: DeleteObjectInput(bucket: bucket, key: key))
         }
     }
 }

@@ -223,8 +223,8 @@ An empty bucket and a denied listing never look alike.
 
 The app has no roles of its own. It tries what the user asks, and the cluster or S3 server decides. Because some connections reach production data, it asks before anything is lost.
 
-- **Overwrites.** Uploading over an existing object asks first and names the object. Uploads of new objects start at once.
-- **Deletes.** A confirmation names the bucket and object count, and says whether versioning allows recovery. To delete a folder, the user types its name. To delete more than 100 selected objects, the user types the bucket’s name. The app deletes only the objects it counted for the question.
+- **Overwrites.** Uploading over an existing object asks first and names the object. Uploads of new objects start at once. If you quit the app, it stops the transfers and removes the parts of unfinished uploads from the server.
+- **Deletes.** A confirmation names the bucket and object count, and says whether versioning allows recovery. To delete a folder, the user types its name. To delete more than 100 selected objects, or several folders, the user types the bucket’s name. The app deletes only the objects it counted for the question.
 - **Stored secrets.** All S3 keys go in the macOS Keychain, whether typed in or found on a cluster. Only the app and its Finder extension can read them. OpenShift credentials stay in the user’s kubeconfig and are never copied.
 - **Clear labels.** Each connection shows whether it opens one bucket or all buckets.
 - **Internal accounts hidden.** Discovery leaves out system RGW users such as `noobaa-ceph-objectstore-user`. It appears to own MCG’s backing storage, where a change could corrupt MCG buckets.

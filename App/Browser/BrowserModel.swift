@@ -23,6 +23,19 @@ enum ViewStyle: String, CaseIterable, Identifiable {
 final class BrowserModel {
     enum Sheet: String, Identifiable { case newConnection, addCluster, refreshKeys, openBucket, openObject; var id: String { rawValue } }
 
+    enum Dialog: Identifiable {
+        case overwrite(OverwriteQuestion), delete(DeleteQuestion), tags(TagEditor), failures(Transfer)
+
+        var id: ObjectIdentifier {
+            switch self {
+            case .overwrite(let model): ObjectIdentifier(model)
+            case .delete(let model): ObjectIdentifier(model)
+            case .tags(let model): ObjectIdentifier(model)
+            case .failures(let model): ObjectIdentifier(model)
+            }
+        }
+    }
+
     let app: AppModel
     private(set) var connectionID: S3Connection.ID?
     /// The open folder or list of buckets.
@@ -34,6 +47,9 @@ final class BrowserModel {
     var focusRequest: Listing.ID?
 
     var sheet: Sheet?
+    var dialog: Dialog?
+    /// Files are dragged over the window.
+    var isDropTarget = false
     var showsInspector: Bool
     var showsLog: Bool
 
@@ -67,6 +83,8 @@ final class BrowserModel {
     var connection: S3Connection? { app.connection(connectionID) }
     var selectedRows: [Row] { isLoading ? [] : rows.filter { selection.contains($0.id) } }
     var selectedObjects: [S3Object] { selectedRows.compactMap(\.object) }
+    /// Objects or folders, but no buckets.
+    var hasChosenRows: Bool { bucket != nil && !selectedRows.isEmpty }
     var canGoUp: Bool { !prefix.isEmpty || (bucket != nil && connection?.bucket == nil) }
 
     // MARK: Moving around
@@ -240,9 +258,65 @@ final class BrowserModel {
         return ObjectLocation(connection: connection, bucket: bucket, key: key)
     }
 
-    func download() {
-        guard let connection, let bucket else { return }
-        Downloads.ask(for: selectedObjects.map { ObjectLocation(connection: connection, bucket: bucket, key: $0.key) }, app: app)
+    // MARK: Changing and saving
+
+    /// Rows with the place they came from. Nil while a listing loads, because the old rows are then still there.
+    func chosen(_ rows: [Row]? = nil, in listing: Listing? = nil) -> ChosenRows? {
+        let listing = listing ?? self.listing
+        let rows = (rows ?? listing.rows.filter { listing.selection.contains($0.id) }).filter { $0.kind != .bucket }
+        guard !listing.isLoading, let connection, listing.connectionID == connection.id, let bucket = listing.bucket, !rows.isEmpty,
+              let service = try? app.service(connection) else { return nil }
+        return ChosenRows(connection: connection, service: service, bucket: bucket, prefix: listing.prefix,
+                          objects: rows.compactMap(\.object), folders: rows.filter { $0.kind == .folder }.map(\.id))
+    }
+
+    func download(_ chosen: ChosenRows? = nil) {
+        if let chosen = chosen ?? self.chosen() { Downloads.ask(for: chosen, app: app) }
+    }
+
+    func delete(_ chosen: ChosenRows? = nil) {
+        guard let chosen = chosen ?? self.chosen(), dialog == nil, sheet == nil else { return }
+        dialog = .delete(DeleteQuestion(chosen))
+    }
+
+    func editTags(_ location: ObjectLocation? = nil) {
+        guard let location = location ?? (selection.count == 1 ? selectedObjects.first.flatMap { self.location($0.key) } : nil),
+              dialog == nil, sheet == nil else { return }
+        dialog = .tags(TagEditor(location, app: app))
+    }
+
+    func chooseUpload() {
+        guard let bucket else { return }
+        let panel = NSOpenPanel(), place = prefix.isEmpty ? bucket : prefix
+        panel.canChooseDirectories = true
+        panel.allowsMultipleSelection = true
+        panel.prompt = "Upload"
+        panel.message = "Choose files and folders to upload to \(place)."
+        // The window can show another folder by the time the user answers.
+        let target = uploadTarget
+        Downloads.show(panel, on: NSApp.keyWindow) { _ in if let target { self.upload(panel.urls, to: target) } }
+    }
+
+    struct UploadTarget { var connection: S3Connection, service: S3Service, bucket: String, prefix: String }
+
+    var uploadTarget: UploadTarget? {
+        guard let connection, let bucket, let service = try? app.service(connection) else { return nil }
+        return UploadTarget(connection: connection, service: service, bucket: bucket, prefix: prefix)
+    }
+
+    func upload(_ files: [URL], to target: UploadTarget) {
+        guard !files.isEmpty else { return }
+        app.transfers.upload(files, to: target) { [weak self] question in
+            // One question at a time, and never in place of a sheet that is open.
+            while let self, self.sheet != nil || self.dialog != nil { try await Task.sleep(for: .milliseconds(200)) }
+            guard let self else { throw CancellationError() }
+            self.dialog = .overwrite(question)
+        }
+    }
+
+    func contentsChanged(_ change: Transfers.Change) {
+        for listing in columns where listing.connectionID == change.connectionID && listing.bucket == change.bucket
+            && (listing.prefix.hasPrefix(change.prefix) || change.prefix.hasPrefix(listing.prefix)) { listing.refresh() }
     }
 
     /// Moves to the next object, skipping folders. Used by the preview's arrow keys.
@@ -258,6 +332,13 @@ final class BrowserModel {
             index += step
         }
     }
+}
+
+struct ChosenRows {
+    var connection: S3Connection, service: S3Service, bucket: String
+    /// The folder the rows are in.
+    var prefix: String
+    var objects: [S3Object], folders: [String]
 }
 
 struct ObjectLocation: Equatable {

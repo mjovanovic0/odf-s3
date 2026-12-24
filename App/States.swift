@@ -18,6 +18,8 @@ struct Explanation {
                 (title, text, actions) = ("Cancelled", "You stopped the request before the server answered.", [.tryAgain])
             } else if let problem = error as? CertificateProblem {
                 (title, text, actions) = ("The certificate for \(problem.host) needs your decision", "Open the connection in the main window to see it.", [.tryAgain])
+            } else if let problem = error as? TransferProblem {
+                (title, text, actions) = (problem.rawValue, "", [])
             } else {
                 (title, text, actions) = ("This did not work", error.localizedDescription, [.tryAgain])
             }
@@ -57,6 +59,18 @@ struct Explanation {
                 title = "These keys cannot list objects in \(bucket)"
                 text = "The server accepted the keys but refused this action. It is possible that the bucket contains objects. If you know an object’s key, you can open it directly."
                 actions = [.openObject, .copyDetails]
+            case "PutObject", "CreateMultipartUpload", "UploadPart", "CompleteMultipartUpload":
+                title = "These keys cannot upload to \(bucket)"
+                text = "The server accepted the keys but refused this action."
+                actions = [.copyDetails]
+            case "DeleteObject", "DeleteObjects":
+                title = "These keys cannot delete this object"
+                text = "The server accepted the keys but refused this action in \(bucket)."
+                actions = [.copyDetails]
+            case "GetObjectTagging", "PutObjectTagging", "DeleteObjectTagging":
+                title = problem.operation == "GetObjectTagging" ? "These keys cannot read tags" : "These keys cannot change tags"
+                text = "The server accepted the keys but refused this action in \(bucket)."
+                actions = [.copyDetails]
             default:
                 title = "These keys cannot read this object"
                 text = "The server accepted the keys but refused this action in \(bucket)."
@@ -74,6 +88,10 @@ struct Explanation {
             title = "\(bucket) is in another region"
             text = region.map { "Change the region of this connection to \($0)." } ?? "Change the region of this connection to the one the bucket is in."
             actions = [.editConnection, .copyDetails]
+        case .changed where problem.operation == "PutObject":
+            title = "The file changed during the upload"
+            text = "Try again to upload the new version."
+            actions = [.tryAgain]
         case .changed:
             title = "The object changed during the download"
             text = "Someone stored a new version. Try again to get the new version."
@@ -91,6 +109,15 @@ struct Explanation {
             text = problem.message ?? "It gave no explanation."
             actions = [.tryAgain, .copyDetails]
         }
+    }
+}
+
+extension Explanation {
+    /// One line for a list of failures, such as "These keys cannot delete this object (403 AccessDenied)".
+    static func reason(_ error: any Error, connection: S3Connection) -> String {
+        guard let problem = error as? S3Problem else { return error is TransferProblem || error is CertificateProblem ? Explanation(error, connection: connection).title : error.localizedDescription }
+        let code = [problem.status.map(String.init), problem.code].compactMap { $0 }.joined(separator: " ")
+        return Explanation(error, connection: connection).title + (code.isEmpty ? "" : " (\(code))")
     }
 }
 

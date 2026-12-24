@@ -91,7 +91,7 @@ struct ObjectTable: NSViewRepresentable {
                 self.version = version
                 rows = new
                 table.reloadData()
-                if !new.isEmpty { table.scrollRowToVisible(0) }
+                if !new.isEmpty, !listing.keepsPosition { table.scrollRowToVisible(0) }
             } else if new.count > rows.count {
                 let added = rows.count..<new.count
                 rows = new

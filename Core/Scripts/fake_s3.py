@@ -1,15 +1,18 @@
-"""A stand-in S3 server for trying the app: reads only, checks no signatures, holds made-up data.
+"""A stand-in S3 server for trying the app: checks no signatures, holds made-up data,
+and keeps changes only until it stops.
 
 usage: fake_s3.py PORT [CERT KEY]
 
 The access key chooses the behaviour: "demo" works, "wrong" is unknown, "nolist" may not list buckets,
 "clock" is told its clock is off. Some buckets misbehave, see BUCKETS.
+FAKE_S3_DELAY makes each change take that many seconds.
 """
-import bisect, datetime, gzip, hashlib, http.server, io, json, re, ssl, struct, sys, tarfile, time, zipfile, zlib
+import bisect, datetime, gzip, hashlib, html, http.server, io, json, os, re, ssl, struct, sys, tarfile, threading, time, zipfile, zlib
 from urllib.parse import parse_qs, unquote, urlsplit
 from xml.sax.saxutils import escape
 
 port = int(sys.argv[1])
+DELAY = float(os.environ.get("FAKE_S3_DELAY", 0))
 NOW = datetime.datetime(2026, 12, 23, 16, 42, tzinfo=datetime.timezone.utc)
 
 
@@ -118,6 +121,14 @@ BUCKETS = {
     "busy": {"ok.txt": (b"ok\n", "text/plain", None)},               # every first answer is 503
     "breaks": {f"{i:05}.txt": (b"x", "text/plain", None) for i in range(1500)},  # page 2 is denied
 }
+BUCKETS["versioned"] = {   # keeps old versions, and nobody may change locked/
+    "docs/a.txt": (b"a\n", "text/plain", None),
+    "docs/b.txt": (b"b\n", "text/plain", None),
+    "locked/keep.txt": (b"keep\n", "text/plain", None),
+}
+TAGS = {("build-artifacts", R + "manifest.json"): {"team": "platform", "keep-until": "2027-06-30"}}
+UPLOADS = {}
+CHANGE = threading.Lock()
 SORTED = {name: sorted(keys, key=lambda k: k.encode()) for name, keys in BUCKETS.items()}
 seen_busy = set()
 
@@ -139,6 +150,100 @@ class Handler(http.server.BaseHTTPRequestHandler):
         body = f"<?xml version='1.0'?><Error><Code>{name}</Code><Message>{message}</Message><RequestId>DEMO-REQUEST-1</RequestId></Error>"
         self.answer(code, body.encode(), [("Content-Type", "application/xml")])
 
+    def address(self):
+        url = urlsplit(self.path)
+        name, _, key = unquote(url.path).lstrip("/").partition("/")
+        return name, key, {k: v[0] for k, v in parse_qs(url.query, keep_blank_values=True).items()}
+
+    def store(self, bucket, key, value):
+        """Saves an object, or deletes it when value is None. False when the key is locked."""
+        if key.startswith("locked/"):
+            return False
+        with CHANGE:
+            keys, exists = SORTED[bucket], key in BUCKETS[bucket]
+            if value is None:
+                if exists:
+                    del BUCKETS[bucket][key]
+                    keys.remove(key)
+            else:
+                BUCKETS[bucket][key] = value
+                if not exists:
+                    bisect.insort(keys, key, key=lambda k: k.encode())
+            TAGS.pop((bucket, key), None)
+        return True
+
+    def change(self):
+        """Common checks for requests that change something. Returns the address and the body, or None."""
+        body = self.rfile.read(int(self.headers.get("Content-Length", 0)))
+        bucket, key, query = self.address()
+        if "Credential=demo/" not in self.headers.get("Authorization", ""):
+            self.fail(403, "AccessDenied", "Access Denied")
+        elif bucket not in BUCKETS:
+            self.fail(404, "NoSuchBucket", "The bucket does not exist")
+        else:
+            return bucket, key, query, body
+
+    def do_PUT(self):
+        if not (request := self.change()):
+            return
+        bucket, key, query, body = request
+        etag = '"' + hashlib.md5(body).hexdigest() + '"'
+        if "tagging" in query:
+            found = re.findall(r"<Tag>.*?</Tag>", body.decode(), re.S)
+            get = lambda tag, name: html.unescape((re.search(f"<{name}>(.*?)</{name}>", tag, re.S) or [0, ""])[1])
+            TAGS[bucket, key] = {get(t, "Key"): get(t, "Value") for t in found}
+            return self.answer(200)
+        if "uploadId" in query:
+            if DELAY:
+                time.sleep(DELAY)
+            if query["uploadId"] not in UPLOADS:
+                return self.fail(404, "NoSuchUpload", "The upload does not exist")
+            UPLOADS[query["uploadId"]]["parts"][int(query["partNumber"])] = body
+            return self.answer(200, headers=[("ETag", etag)])
+        if DELAY:
+            time.sleep(DELAY)
+        if not self.store(bucket, key, (body, self.headers.get("Content-Type"), self.headers.get("Content-Encoding"))):
+            return self.fail(403, "AccessDenied", "Access Denied")
+        self.answer(200, headers=[("ETag", etag)])
+
+    def do_POST(self):
+        if not (request := self.change()):
+            return
+        bucket, key, query, body = request
+        if "delete" in query:
+            if not (self.headers.get("Content-MD5") or any(h.lower().startswith("x-amz-checksum-") for h in self.headers)):
+                return self.fail(400, "InvalidRequest", "Missing required header for this request: Content-MD5")
+            keys = [html.unescape(k) for k in re.findall(r"<Key>(.*?)</Key>", body.decode(), re.S)]
+            if len(keys) > 1000:
+                return self.fail(400, "MalformedXML", "Too many keys")
+            if DELAY:
+                time.sleep(DELAY)
+            errors = "".join(f"<Error><Key>{escape(k)}</Key><Code>AccessDenied</Code><Message>Access Denied</Message></Error>" for k in keys if not self.store(bucket, k, None))
+            return self.answer(200, f"<?xml version='1.0'?><DeleteResult>{errors}</DeleteResult>".encode(), [("Content-Type", "application/xml")])
+        if "uploads" in query:
+            upload = f"upload-{len(UPLOADS) + 1}"
+            UPLOADS[upload] = {"parts": {}, "type": self.headers.get("Content-Type")}
+            return self.answer(200, f"<?xml version='1.0'?><InitiateMultipartUploadResult><UploadId>{upload}</UploadId></InitiateMultipartUploadResult>".encode())
+        if query.get("uploadId") in UPLOADS:
+            upload = UPLOADS.pop(query["uploadId"])
+            parts = upload["parts"]
+            if not self.store(bucket, key, (b"".join(parts[n] for n in sorted(parts)), upload["type"], None)):
+                return self.fail(403, "AccessDenied", "Access Denied")
+            return self.answer(200, b"<?xml version='1.0'?><CompleteMultipartUploadResult><ETag>x</ETag></CompleteMultipartUploadResult>")
+        self.fail(501, "NotImplemented", "Not implemented")
+
+    def do_DELETE(self):
+        if not (request := self.change()):
+            return
+        bucket, key, query, _ = request
+        if "uploadId" in query:
+            UPLOADS.pop(query["uploadId"], None)
+        elif "tagging" in query:
+            TAGS.pop((bucket, key), None)
+        elif not self.store(bucket, key, None):
+            return self.fail(403, "AccessDenied", "Access Denied")
+        self.answer(204)
+
     def do_GET(self):
         url = urlsplit(self.path)
         query = {k: v[0] for k, v in parse_qs(url.query, keep_blank_values=True).items()}
@@ -158,10 +263,17 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.answer(200, f"<?xml version='1.0'?><ListAllMyBucketsResult><Buckets>{rows}</Buckets></ListAllMyBucketsResult>".encode())
         if name not in BUCKETS:
             return self.fail(404, "NoSuchBucket", "The bucket does not exist")
+        if "versioning" in query:
+            return self.answer(200, f"<?xml version='1.0'?><VersioningConfiguration>{'<Status>Enabled</Status>' if name == 'versioned' else ''}</VersioningConfiguration>".encode())
+        if "uploads" in query:   # For the checks: how many uploads were left unfinished.
+            return self.answer(200, "".join(f"<Upload><UploadId>{u}</UploadId></Upload>" for u in UPLOADS).join(["<ListMultipartUploadsResult>", "</ListMultipartUploadsResult>"]).encode())
         if not key:
             return self.list(name, query)
         if key not in BUCKETS[name]:
             return self.fail(404, "NoSuchKey", "The key does not exist")
+        if "tagging" in query:
+            rows = "".join(f"<Tag><Key>{escape(k)}</Key><Value>{escape(v)}</Value></Tag>" for k, v in TAGS.get((name, key), {}).items())
+            return self.answer(200, f"<?xml version='1.0'?><Tagging><TagSet>{rows}</TagSet></Tagging>".encode())
         body, kind, encoding = BUCKETS[name][key]
         etag = '"' + hashlib.md5(body).hexdigest() + '"'
         headers = [("ETag", etag), ("Last-Modified", NOW.strftime("%a, %d %b %Y %H:%M:%S GMT")), ("x-amz-meta-team", "platform")]
@@ -194,7 +306,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         folders, objects, last = [], [], None
         while index < len(keys) and keys[index].startswith(prefix) and len(folders) + len(objects) < limit:
             rest = keys[index][len(prefix):]
-            if "/" in rest:
+            if "/" in rest and query.get("delimiter"):
                 folder = prefix + rest.split("/")[0] + "/"
                 folders.append(folder)
                 while index < len(keys) and keys[index].startswith(folder):

@@ -4,6 +4,7 @@ import SwiftUI
 @main
 struct ODFS3App: App {
     @State private var model: AppModel
+    @NSApplicationDelegateAdaptor private var delegate: AppDelegate
 
     init() {
         UserDefaults.standard.register(defaults: [Preference.previewLimit: 20])
@@ -19,10 +20,24 @@ struct ODFS3App: App {
     }
 
     var body: some Scene {
-        WindowGroup { MainWindow(app: model).environment(model) }
+        WindowGroup { MainWindow(app: model).environment(model).onAppear { delegate.transfers = model.transfers } }
             .defaultSize(width: 1080, height: 680)
             .commands { BrowserCommands() }
         Settings { SettingsView().environment(model) }
+    }
+}
+
+/// Stops transfers before the app quits, so that no unfinished upload stays on a server.
+@MainActor final class AppDelegate: NSObject, NSApplicationDelegate {
+    var transfers: Transfers?
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard let transfers, transfers.isRunning else { return .terminateNow }
+        Task {
+            await transfers.stopAll()
+            sender.reply(toApplicationShouldTerminate: true)
+        }
+        return .terminateLater
     }
 }
 
@@ -37,7 +52,10 @@ struct BrowserCommands: Commands {
             Button("Open Bucket by Name…") { browser?.sheet = .openBucket }.disabled(browser?.connection == nil || browser?.connection?.bucket != nil)
             Button("Open Object by Key…") { browser?.sheet = .openObject }.keyboardShortcut("o", modifiers: [.command, .shift]).disabled(browser?.bucket == nil)
             Divider()
-            Button("Download…") { browser?.download() }.keyboardShortcut("s", modifiers: [.command, .shift]).disabled(browser?.selectedObjects.isEmpty != false)
+            Button("Upload…") { browser?.chooseUpload() }.keyboardShortcut("u").disabled(browser?.bucket == nil)
+            Button("Download…") { browser?.download() }.keyboardShortcut("s", modifiers: [.command, .shift]).disabled(browser?.hasChosenRows != true)
+            Button("Edit Tags…") { browser?.editTags() }.keyboardShortcut("t", modifiers: [.command, .option]).disabled(browser?.selection.count != 1 || browser?.selectedObjects.count != 1)
+            Button("Delete…") { browser?.delete() }.keyboardShortcut(.delete).disabled(browser?.hasChosenRows != true)
         }
         CommandGroup(before: .sidebar) {
             Picker("View", selection: Binding(get: { browser?.style ?? .list }, set: { browser?.style = $0 })) {
@@ -65,6 +83,8 @@ struct BrowserCommands: Commands {
 /// `--panels`, `--sheet NAME`, `--settings TAB`, `--dark`, `--key CODE [command]`, `--download FOLDER`, `--more`, `--end` and `--accept` open a state directly.
 /// `--sheet addCluster --contexts NAME... --connect`, then `--keep` with `--choose ID...`, `--allow` or `--add`, go through adding a cluster.
 /// `--style NAME` picks a view. In Columns, `--pick LEVEL ID...` selects rows and `--focus LEVEL` moves the keyboard there. `--up` opens the enclosing folder.
+/// `--upload PATH...` with `--answer new|replace|cancel`, `--delete` with `--type TEXT` and `--confirm`, `--tags` with `--tag KEY VALUE` and `--save-tags [mine|theirs]`,
+/// `--failures`, `--retry`, `--cancel`, `--close`, `--drag` and `--quit` go through changing data.
 /// With `--control FILE`, options written to that file are carried out while the app runs.
 @MainActor enum DemoScript {
     private static let start = ProcessInfo.processInfo.environment["ODF_S3_DEMO"] ?? ""
@@ -104,6 +124,41 @@ struct BrowserCommands: Commands {
         return options["--show"] != nil
     }
 
+    private static func change(_ options: Options, _ browser: BrowserModel) async {
+        func wait(_ ready: () -> Bool) async { for _ in 0..<200 where !ready() { try? await Task.sleep(for: .milliseconds(50)) } }
+        browser.isDropTarget = options["--drag"] != nil
+        if options["--close"] != nil { browser.dialog = nil }
+        if let paths = options["--upload"], let target = browser.uploadTarget { browser.upload(paths.map { URL(filePath: $0) }, to: target) }
+        if let answer = options["--answer"]?.first, case .overwrite(let question) = browser.dialog {
+            question.give(["new": .onlyNew, "replace": .replace][answer] ?? .cancel)
+            browser.dialog = nil
+        }
+        if options["--delete"] != nil { browser.delete() }
+        if case .delete(let question) = browser.dialog {
+            if let text = options["--type"]?.first { question.typed = text }
+            if options["--confirm"] != nil {
+                await wait { question.isAllowed }
+                if question.isAllowed { browser.app.transfers.delete(question.items, from: question.chosen) }
+                browser.dialog = nil
+            }
+        }
+        if options["--tags"] != nil { browser.editTags() }
+        if case .tags(let editor) = browser.dialog {
+            await wait { !editor.isBusy }
+            if let tag = options["--tag"] {
+                editor.tags.removeAll { $0.key == tag[0] || $0.key.isEmpty }
+                editor.tags.append(.init(key: tag[0], value: tag.count > 1 ? tag[1] : ""))
+            }
+            if let save = options["--save-tags"] {
+                if save.first == "theirs", let theirs = editor.theirs { editor.show(theirs) } else if await editor.save(overTheirs: save.first == "mine") { browser.dialog = nil }
+            }
+        }
+        let transfers = browser.app.transfers
+        if options["--failures"] != nil, let failed = transfers.items.last(where: { !$0.failures.isEmpty }) { browser.dialog = .failures(failed) }
+        if options["--retry"] != nil, let failed = transfers.items.last(where: { $0.state == .failed }) { transfers.retry(failed) }
+        if options["--cancel"] != nil { transfers.items.filter(\.isActive).forEach(transfers.cancel) }
+    }
+
     private static func perform(_ options: Options, _ browser: BrowserModel, _ openSettings: OpenSettingsAction) async {
         NSApp.appearance = NSAppearance(named: options["--dark"] == nil ? .aqua : .darkAqua)
         (browser.showsInspector, browser.showsLog) = (options["--panels"] != nil, options["--panels"] != nil)
@@ -116,17 +171,13 @@ struct BrowserCommands: Commands {
         await settle()
         if options["--accept"] != nil, case .failed(let error) = browser.phase, let problem = error as? CertificateProblem { browser.accept(problem, always: true) }
         if let filter = options["--filter"]?.first { browser.filter = filter }
-        if let key = options["--select"]?.first { browser.selection = [key] }
+        if let keys = options["--select"] { browser.selection = Set(keys) }
         if let pick = options["--pick"], let level = pick.first.flatMap(Int.init) { browser.select(Set(pick.dropFirst()), in: browser.columns[level]) }
         if options["--up"] != nil { browser.goUp() }
         if let level = options["--focus"]?.first.flatMap(Int.init) { browser.focusRequest = browser.columns[level].id }
         if options["--focus"] != nil { try? await Task.sleep(for: .milliseconds(300)) }
-        if let folder = options["--download"]?.first, let connection = browser.connection, let service = try? browser.app.service(connection) {
-            for object in browser.selectedObjects {
-                guard let location = browser.location(object.key) else { continue }
-                browser.app.transfers.download(location, with: service, to: URL(filePath: folder).appending(path: Downloads.fileName(object.key)))
-            }
-        }
+        if let folder = options["--download"]?.first, let chosen = browser.chosen() { browser.app.transfers.download(chosen, to: URL(filePath: folder)) }
+        await change(options, browser)
         if options["--end"] != nil {
             func scrollToEnd(_ view: NSView?) {
                 if let table = view as? NSTableView, table.numberOfRows > 0, table.style != .sourceList { table.scrollRowToVisible(table.numberOfRows - 1) }
@@ -169,8 +220,10 @@ struct BrowserCommands: Commands {
             connection.accessKey = "wrong"
             try? browser.app.save(connection)
         }
+        // Quitting waits in a nested run loop, which must not start inside a main queue task.
+        if options["--quit"] != nil { NSApp.perform(#selector(NSApplication.terminate), with: nil, afterDelay: 0) }
         if let key = options["--key"], let code = key.first.flatMap(UInt16.init) {
-            let window = NSApp.windows.first { $0 is NSPanel && $0.isVisible && $0.title != "" } ?? NSApp.mainWindow ?? NSApp.windows.first { $0.isVisible }
+            let window = NSApp.windows.first { $0 is NSPanel && $0.isVisible && $0.title != "" } ?? NSApp.windows.first { $0.isSheet && $0.isVisible } ?? NSApp.mainWindow ?? NSApp.windows.first { $0.isVisible }
             let characters = [49: " ", 53: "\u{1b}", 36: "\r", 125: "\u{F701}", 126: "\u{F700}", 123: "\u{F702}", 124: "\u{F703}"][Int(code)] ?? key.last ?? ""
             for type in [NSEvent.EventType.keyDown, .keyUp] {
                 if let event = NSEvent.keyEvent(with: type, location: .zero, modifierFlags: key.contains("command") ? .command : [], timestamp: ProcessInfo.processInfo.systemUptime,

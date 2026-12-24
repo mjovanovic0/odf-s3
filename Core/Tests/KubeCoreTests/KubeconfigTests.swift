@@ -74,7 +74,7 @@ import Testing
         #expect(throws: Kubeconfig.Failure.unknownCluster("gone")) { try config.cluster(for: config.context(named: "lost")) }
         #expect(throws: Kubeconfig.Failure.unknownCluster("bad")) { try config.cluster(for: config.context(named: "noserver")) }
         #expect(throws: Kubeconfig.Failure.unsupported("auth-provider")) { try login("old") }
-        #expect(throws: Kubeconfig.Failure.invalid(path: "/home/me/.kube/config", line: nil, reason: "client-certificate-data isn't valid base64")) {
+        #expect(throws: Kubeconfig.Failure.invalid(path: "/home/me/.kube/config", line: nil, reason: "client-certificate-data is not valid base64")) {
             try login("badcert")
         }
         #expect(throws: Kubeconfig.Failure.missingFile("/nonexistent/config")) {
