@@ -6,6 +6,7 @@ struct MainWindow: View {
     @Environment(AppModel.self) private var app
     @Environment(\.openSettings) private var openSettings
     @State private var browser: BrowserModel
+    @State private var windowSize = CGSize(width: 1000, height: 650)
 
     init(app: AppModel) { _browser = State(initialValue: BrowserModel(app: app)) }
 
@@ -17,15 +18,22 @@ struct MainWindow: View {
             } detail: {
                 BrowserView(browser: browser)
                     .inspector(isPresented: $browser.showsInspector) {
-                        InspectorView(browser: browser).patternFly().inspectorColumnWidth(min: 220, ideal: 280, max: 480)
+                        InspectorView(browser: browser).patternFly().frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .glassCard().padding(.trailing, 12).padding(.leading, 6).padding(.top, 4).padding(.bottom, 12)
+                            .background(Felt())
+                            .inspectorColumnWidth(min: 220, ideal: 280, max: 480)
                     }
             }
             if browser.showsLog {
-                Divider()
-                RequestLogView().patternFly().frame(height: 200)
+                RequestLogView().patternFly().glassCard().padding([.horizontal, .bottom], 12).frame(height: 212).background(Felt())
             }
         }
         .frame(minWidth: 760, minHeight: 440)
+        .background(Felt())
+        .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
+        .background(DividerHider())
+        .environment(\.windowSize, windowSize)
+        .background { Color.clear.ignoresSafeArea().onGeometryChange(for: CGSize.self) { $0.size } action: { windowSize = $0 } }
         // Without the button style, which would draw a second outline in the glass of the toolbar.
         .font(.body).tint(Color(nsColor: PF.brand))
         .focusedSceneValue(\.browser, browser)
@@ -75,9 +83,20 @@ struct Sidebar: View {
     let browser: BrowserModel
 
     var body: some View {
+        VStack(spacing: 0) {
+            list.padding(.top, 10)
+            Divider()
+            addMenu
+        }
+        .glassCard()
+        .padding(.leading, 12).padding(.trailing, 6).padding(.top, 4).padding(.bottom, 12)
+        .background(Felt())
+    }
+
+    private var list: some View {
         List(selection: Binding(get: { browser.connectionID }, set: { if let id = $0, id != browser.connectionID { browser.open(id) } })) {
             ForEach(app.groups, id: \.name) { group in
-                Section(group.name) {
+                Section {
                     ForEach(group.connections) { connection in
                         HStack(spacing: 8) {
                             ResourceBadge(isBucket: connection.bucket != nil, size: 9)
@@ -100,24 +119,25 @@ struct Sidebar: View {
                             }
                         }
                     }
-                }
+                } header: { Text(group.name).font(.custom("RedHatText-SemiBold", size: 11.5)).foregroundStyle(Color(nsColor: PF.subtle)) }
             }
         }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            HStack {
-                Menu {
-                    Button("Add OpenShift cluster") { browser.sheet = .addCluster }
-                    Button("New S3 connection") { browser.sheet = .newConnection }
-                    Divider()
-                    Button("Manage connections") { edit(browser.connectionID) }
-                } label: { Label("Add", systemImage: "plus").labelStyle(.iconOnly) }
-                    .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-                    .help("Add a connection")
-                Spacer()
-            }
-            .padding(12)
-            .background(.bar)
+        .scrollContentBackground(.hidden)
+    }
+
+    private var addMenu: some View {
+        HStack {
+            Menu {
+                Button("Add OpenShift cluster") { browser.sheet = .addCluster }
+                Button("New S3 connection") { browser.sheet = .newConnection }
+                Divider()
+                Button("Manage connections") { edit(browser.connectionID) }
+            } label: { Label("Add", systemImage: "plus").labelStyle(.iconOnly) }
+                .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                .help("Add a connection")
+            Spacer()
         }
+        .padding(12)
     }
 
     private func edit(_ id: S3Connection.ID?) {
@@ -149,10 +169,9 @@ struct BrowserView: View {
             TransferList(browser: browser)
         }
         .patternFly()
-        .background(Color(nsColor: PF.card)).clipShape(.rect(cornerRadius: PF.radius))
-        .overlay { RoundedRectangle(cornerRadius: PF.radius).strokeBorder(Color(nsColor: PF.border), lineWidth: 1) }
-        .padding([.horizontal, .bottom], 12).padding(.top, 4)
-        .background(Color(nsColor: PF.page))
+        .glassCard()
+        .padding(.leading, 6).padding(.trailing, browser.showsInspector ? 6 : 12).padding(.bottom, 12).padding(.top, 4)
+        .background(Felt())
         .navigationTitle(browser.connection?.name ?? "ODF S3")
         .navigationSubtitle(browser.connection?.cluster.map { "on \($0)" } ?? "")
         .searchable(text: $browser.filter, placement: .toolbar, prompt: browser.bucket == nil ? "Filter" : "Filter by prefix")

@@ -31,7 +31,7 @@ struct RequestLogView: View {
             .alternatingRowBackgrounds(.disabled)
             .overlay { if app.log.isEmpty { Text("No requests yet").foregroundStyle(.secondary) } }
         }
-        .background(Color(nsColor: PF.card))
+        .scrollContentBackground(.hidden)
     }
 
     private func cell(_ entry: RequestLogEntry, _ text: String) -> some View {
