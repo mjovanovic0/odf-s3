@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Empty: no match</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+body{margin:0}
+a{color:#0b5cad}a:hover{color:#083f78}
+button{font:inherit;color:inherit;cursor:pointer}
+</style>
+</helmet>
+<div style="min-height: 420px; box-sizing: border-box; display: flex; flex-direction: column; background: #ffffff; color: #1b2027; font-family: Inter, system-ui, sans-serif; font-size: 13px; line-height: 20px">
+<header style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 16px; background: #eceef1; border-bottom: 1px solid #d3d7dd"><span style="font-size: 14px; font-weight: 600">build-artifacts</span><span style="color: #48505b">on cluster-a</span></header>
+<main style="flex: 1 1 auto; display: flex; flex-direction: column; justify-content: center; gap: 14px; padding: 32px 48px; max-width: 560px; box-sizing: border-box">
+<h1 style="margin: 0; font-size: 20px; line-height: 28px; font-weight: 600">No keys start with releases/2027/</h1>
+<p style="margin: 0; font-size: 14px; line-height: 22px; color: #48505b">The bucket has objects under other prefixes. Prefixes are case-sensitive.</p>
+<div style="display: flex; flex-wrap: wrap; gap: 10px; padding-top: 4px"><button type="button" style="padding: 8px 16px; border: 0; border-radius: 6px; background: #0b5cad; color: #ffffff; font-weight: 500">Clear prefix</button></div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":640,"height":420}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

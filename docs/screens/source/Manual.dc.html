@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>New S3 connection</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+body{margin:0}
+a{color:#0b5cad}a:hover{color:#083f78}
+button{font:inherit;color:inherit;cursor:pointer}
+</style>
+</helmet>
+<div style="min-height: 720px; box-sizing: border-box; padding: 28px; display: flex; flex-direction: column; gap: 16px; background: #ffffff; color: #1b2027; font-family: Inter, system-ui, sans-serif; font-size: 13px; line-height: 20px">
+<h1 style="margin: 0 0 4px; font-size: 20px; line-height: 28px; font-weight: 600">New S3 connection</h1>
+
+<div style="display: flex; flex-direction: column; gap: 4px">
+<label for="name" style="font-weight: 500">Name</label>
+<input id="name" type="text" value="MinIO lab" style="box-sizing: border-box; width: 100%; padding: 7px 10px; border: 1px solid #8c949f; border-radius: 6px; font: 400 13px/20px Inter, system-ui, sans-serif; color: #1b2027">
+</div>
+<div style="display: flex; flex-direction: column; gap: 4px">
+<label for="endpoint" style="font-weight: 500">Endpoint</label>
+<input id="endpoint" type="text" value="https://minio.lab.example.com:9000" style="box-sizing: border-box; width: 100%; padding: 7px 10px; border: 1px solid #8c949f; border-radius: 6px; font: 400 12px/20px 'JetBrains Mono', monospace; color: #1b2027">
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 16px">
+<div style="flex: 1 1 200px; min-width: 0; display: flex; flex-direction: column; gap: 4px">
+<label for="access" style="font-weight: 500">Access key</label>
+<input id="access" type="text" value="lab-reader" style="box-sizing: border-box; width: 100%; padding: 7px 10px; border: 1px solid #8c949f; border-radius: 6px; font: 400 12px/20px 'JetBrains Mono', monospace; color: #1b2027">
+</div>
+<div style="flex: 1 1 200px; min-width: 0; display: flex; flex-direction: column; gap: 4px">
+<label for="secret" style="font-weight: 500">Secret key</label>
+<input id="secret" type="password" value="placeholder" style="box-sizing: border-box; width: 100%; padding: 7px 10px; border: 1px solid #8c949f; border-radius: 6px; font: 400 12px/20px 'JetBrains Mono', monospace; color: #1b2027">
+</div>
+</div>
+<p style="margin: -8px 0 0; font-size: 12px; color: #565e69">Saved in the macOS Keychain.</p>
+<div style="display: flex; flex-wrap: wrap; gap: 16px">
+<div style="flex: 1 1 200px; min-width: 0; display: flex; flex-direction: column; gap: 4px">
+<label for="region" style="font-weight: 500">Region</label>
+<input id="region" type="text" value="us-east-1" style="box-sizing: border-box; width: 100%; padding: 7px 10px; border: 1px solid #8c949f; border-radius: 6px; font: 400 12px/20px 'JetBrains Mono', monospace; color: #1b2027">
+</div>
+<div style="flex: 1 1 200px; min-width: 0; display: flex; flex-direction: column; gap: 4px">
+<label for="bucket" style="font-weight: 500">Bucket (optional)</label>
+<input id="bucket" type="text" style="box-sizing: border-box; width: 100%; padding: 7px 10px; border: 1px solid #8c949f; border-radius: 6px; font: 400 12px/20px 'JetBrains Mono', monospace; color: #1b2027">
+</div>
+</div>
+<p style="margin: -8px 0 0; font-size: 12px; color: #565e69">Enter a bucket if these keys can't list buckets.</p>
+
+<fieldset style="margin: 0; padding: 0; border: 0; display: flex; flex-direction: column; gap: 6px">
+<legend style="padding: 0 0 6px; font-weight: 500">Bucket addressing</legend>
+<label style="display: flex; align-items: center; gap: 8px"><input type="radio" name="style" checked style="width: 16px; height: 16px; margin: 0; accent-color: #0b5cad">Path-style, host/bucket</label>
+<label style="display: flex; align-items: center; gap: 8px"><input type="radio" name="style" style="width: 16px; height: 16px; margin: 0; accent-color: #0b5cad">Virtual-hosted, bucket.host</label>
+</fieldset>
+
+<p role="status" style="margin: 0; padding: 10px 14px; border-radius: 8px; background: #e3f2e6; color: #17512a">Connected. 4 buckets visible, certificate trusted.</p>
+<div style="flex: 1 1 auto"></div>
+<div style="display: flex; flex-wrap: wrap; gap: 10px">
+<button type="button" style="padding: 7px 16px; border: 1px solid #a9b0ba; border-radius: 6px; background: #ffffff">Test connection</button>
+<div style="flex: 1 1 10px"></div>
+<a href="Main.dc.html" style="padding: 7px 16px; border: 1px solid #a9b0ba; border-radius: 6px; color: #1b2027; text-decoration: none">Cancel</a>
+<a href="Main.dc.html" style="padding: 8px 16px; border-radius: 6px; background: #0b5cad; color: #ffffff; font-weight: 500; text-decoration: none">Add connection</a>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":560,"height":720}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Settings: Finder</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+body{margin:0}
+a{color:#0b5cad}a:hover{color:#083f78}
+button,select{font:inherit;color:inherit;cursor:pointer}
+.t{border-collapse:separate;border-spacing:0;overflow:clip}
+.t tbody tr:last-child td,.t tbody tr:last-child th{border-bottom:0}
+.i:hover{background:#e3e6eb}
+</style>
+</helmet>
+<div style="min-height: 560px; box-sizing: border-box; display: flex; flex-direction: column; background: #ffffff; color: #1b2027; font-family: Inter, system-ui, sans-serif; font-size: 13px; line-height: 20px">
+<header style="padding: 12px 16px; background: #eceef1; border-bottom: 1px solid #d3d7dd; display: flex; flex-direction: column; align-items: center; gap: 8px">
+<h1 style="margin: 0; font-size: 14px; font-weight: 600">Finder</h1>
+<nav aria-label="Settings" style="display: flex; flex-wrap: wrap; justify-content: center; gap: 4px">
+<a href="SettingsGeneral.dc.html" style="width: 92px; padding: 8px 0 6px; display: flex; flex-direction: column; align-items: center; gap: 4px; border-radius: 8px; text-decoration: none; font-size: 12px; line-height: 16px; color: #48505b"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h8M15 6h1M4 14h1M8 14h8"></path><circle cx="13.5" cy="6" r="1.7"></circle><circle cx="6.5" cy="14" r="1.7"></circle></svg>General</a>
+<a href="SettingsConnections.dc.html" style="width: 92px; padding: 8px 0 6px; display: flex; flex-direction: column; align-items: center; gap: 4px; border-radius: 8px; text-decoration: none; font-size: 12px; line-height: 16px; color: #48505b"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8.5 11.5 11.5 8.5M9 6l1.5-1.5a3.2 3.2 0 0 1 4.5 4.5L13.5 10.5M11 14l-1.500 1.500a3.2 3.2 0 0 1-4.500-4.500L6.500 9.500"></path></svg>Connections</a>
+<a href="SettingsClusters.dc.html" style="width: 92px; padding: 8px 0 6px; display: flex; flex-direction: column; align-items: center; gap: 4px; border-radius: 8px; text-decoration: none; font-size: 12px; line-height: 16px; color: #48505b"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3l6 3.500v7L10 17l-6-3.500v-7z"></path><path d="M4 6.500l6 3.500 6-3.500M10 10v7"></path></svg>Clusters</a>
+<a href="FinderSettings.dc.html" aria-current="page" style="width: 92px; padding: 8px 0 6px; display: flex; flex-direction: column; align-items: center; gap: 4px; border-radius: 8px; text-decoration: none; font-size: 12px; line-height: 16px; background: #dcdfe4; color: #0b5cad; font-weight: 500"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6a1.500 1.500 0 0 1 1.500-1.500H8l1.500 2h6A1.500 1.500 0 0 1 17 8v6a1.500 1.500 0 0 1-1.500 1.500h-11A1.500 1.500 0 0 1 3 14z"></path></svg>Finder</a>
+</nav>
+</header>
+<main style="flex: 1 1 auto; display: flex; flex-direction: column; gap: 14px; padding: 24px 28px">
+<p style="margin: 0; font-size: 14px; line-height: 22px; color: #48505b">Files download when you open them. Copies stay on this Mac until macOS needs the space or you remove them.</p>
+<div style="overflow-x: auto; border: 1px solid #d3d7dd; border-radius: 8px">
+<table class="t" style="width: 100%; min-width: 520px; text-align: left">
+<thead><tr><th scope="col" style="width: 32%; padding: 8px 14px; background: #f5f6f8; border-bottom: 1px solid #d3d7dd; font-size: 12px; font-weight: 500; color: #565e69">Connection</th><th scope="col" style="width: 26%; padding: 8px 14px; background: #f5f6f8; border-bottom: 1px solid #d3d7dd; font-size: 12px; font-weight: 500; color: #565e69">From</th><th scope="col" style="width: 20%; padding: 8px 14px; background: #f5f6f8; border-bottom: 1px solid #d3d7dd; font-size: 12px; font-weight: 500; color: #565e69">In Finder</th><th scope="col" style="width: 22%; padding: 8px 14px; background: #f5f6f8; border-bottom: 1px solid #d3d7dd; font-size: 12px; font-weight: 500; color: #565e69">Allow changes</th></tr></thead>
+<tbody>
+<tr><th scope="row" style="padding: 10px 14px; border-bottom: 1px solid #eceef1; font-weight: 500">reports</th><td style="padding: 10px 14px; border-bottom: 1px solid #eceef1; color: #48505b">cluster-a</td><td style="padding: 10px 14px; border-bottom: 1px solid #eceef1"><input type="checkbox" aria-label="Show reports in Finder" checked style="display: block; width: 16px; height: 16px; margin: 0; accent-color: #0b5cad"></td><td style="padding: 10px 14px; border-bottom: 1px solid #eceef1"><input type="checkbox" aria-label="Allow changes to reports from Finder" checked style="display: block; width: 16px; height: 16px; margin: 0; accent-color: #0b5cad"></td></tr>
+<tr><th scope="row" style="padding: 10px 14px; border-bottom: 1px solid #eceef1; font-weight: 500">model-registry</th><td style="padding: 10px 14px; border-bottom: 1px solid #eceef1; color: #48505b">cluster-a</td><td style="padding: 10px 14px; border-bottom: 1px solid #eceef1"><input type="checkbox" aria-label="Show model-registry in Finder" checked style="display: block; width: 16px; height: 16px; margin: 0; accent-color: #0b5cad"></td><td style="padding: 10px 14px; border-bottom: 1px solid #eceef1"><input type="checkbox" aria-label="Allow changes to model-registry from Finder" style="display: block; width: 16px; height: 16px; margin: 0; accent-color: #0b5cad"></td></tr>
+<tr><th scope="row" style="padding: 10px 14px; border-bottom: 1px solid #eceef1; font-weight: 500">build-artifacts</th><td style="padding: 10px 14px; border-bottom: 1px solid #eceef1; color: #48505b">cluster-a</td><td style="padding: 10px 14px; border-bottom: 1px solid #eceef1"><input type="checkbox" aria-label="Show build-artifacts in Finder" style="display: block; width: 16px; height: 16px; margin: 0; accent-color: #0b5cad"></td><td style="padding: 10px 14px; border-bottom: 1px solid #eceef1"><input type="checkbox" aria-label="Allow changes to build-artifacts from Finder" disabled style="display: block; width: 16px; height: 16px; margin: 0; accent-color: #0b5cad"></td></tr>
+<tr><th scope="row" style="padding: 10px 14px; border-bottom: 1px solid #eceef1; font-weight: 500">MinIO lab</th><td style="padding: 10px 14px; border-bottom: 1px solid #eceef1; color: #48505b">Manual</td><td style="padding: 10px 14px; border-bottom: 1px solid #eceef1"><input type="checkbox" aria-label="Show MinIO lab in Finder" checked style="display: block; width: 16px; height: 16px; margin: 0; accent-color: #0b5cad"></td><td style="padding: 10px 14px; border-bottom: 1px solid #eceef1"><input type="checkbox" aria-label="Allow changes to MinIO lab from Finder" style="display: block; width: 16px; height: 16px; margin: 0; accent-color: #0b5cad"></td></tr>
+</tbody>
+</table>
+</div>
+<p style="margin: 0; padding: 12px 16px; border-radius: 8px; background: #fbe6e2"><strong style="font-weight: 600">Finder doesn't ask before deleting.</strong> With changes allowed, moving a file to the Trash deletes the object in S3.</p>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":800,"height":560}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

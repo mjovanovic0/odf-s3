@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Main window, panels open</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+body{margin:0}
+a{color:#0b5cad}a:hover{color:#083f78}
+button,select{font:inherit;color:inherit;cursor:pointer}
+.t{border-collapse:separate;border-spacing:0;overflow:clip}
+.t tbody tr:last-child td,.t tbody tr:last-child th{border-bottom:0}
+.i:hover{background:#e3e6eb}
+</style>
+</helmet>
+<div style="min-height: 860px; box-sizing: border-box; display: flex; flex-direction: column; background: #ffffff; color: #1b2027; font-family: Inter, system-ui, sans-serif; font-size: 13px; line-height: 20px">
+<div style="flex: 1 1 auto; display: flex; flex-wrap: wrap; align-items: stretch">
+<nav aria-label="Connections" style="flex: 1 1 220px; max-width: 100%; box-sizing: border-box; padding: 20px 10px 10px; background: #f5f6f8; border-right: 1px solid #d3d7dd; display: flex; flex-direction: column; gap: 22px">
+<section style="display: flex; flex-direction: column; gap: 2px">
+<h2 style="margin: 0 0 4px; padding: 0 10px; font-size: 12px; font-weight: 600; color: #565e69">cluster-a</h2>
+<button type="button" aria-current="true" style="text-align: left; border: 0; background: #0b5cad; color: #ffffff; padding: 6px 10px; border-radius: 6px; font-weight: 500">build-artifacts</button>
+<button type="button" class="i" style="text-align: left; border: 0; background: transparent; padding: 6px 10px; border-radius: 6px">model-registry</button>
+<button type="button" class="i" style="text-align: left; border: 0; background: transparent; padding: 6px 10px; border-radius: 6px">reports</button>
+</section>
+<section style="display: flex; flex-direction: column; gap: 2px">
+<h2 style="margin: 0 0 4px; padding: 0 10px; font-size: 12px; font-weight: 600; color: #565e69">cluster-b</h2>
+<button type="button" class="i" style="text-align: left; border: 0; background: transparent; padding: 6px 10px; border-radius: 6px">backups</button>
+</section>
+<section style="display: flex; flex-direction: column; gap: 2px">
+<h2 style="margin: 0 0 4px; padding: 0 10px; font-size: 12px; font-weight: 600; color: #565e69">Other</h2>
+<button type="button" class="i" style="text-align: left; border: 0; background: transparent; padding: 6px 10px; border-radius: 6px">AWS production</button>
+<button type="button" class="i" style="text-align: left; border: 0; background: transparent; padding: 6px 10px; border-radius: 6px">MinIO lab</button>
+</section>
+<div style="flex: 1 1 auto"></div>
+<div style="position: relative; display: flex">
+<div style="display: {{menuDisplay}}; position: absolute; left: 0; bottom: 40px; width: 216px; box-sizing: border-box; padding: 6px; flex-direction: column; border-radius: 10px; border: 1px solid #c4c9d1; background: #ffffff; box-shadow: 0 6px 20px rgba(27, 32, 39, 0.16)"><a href="Kubeconfig.dc.html" class="i" style="padding: 7px 10px; border-radius: 6px; color: #1b2027; text-decoration: none">Add OpenShift cluster</a><a href="Manual.dc.html" class="i" style="padding: 7px 10px; border-radius: 6px; color: #1b2027; text-decoration: none">New S3 connection</a><div style="height: 1px; margin: 6px 10px; background: #d3d7dd"></div><a href="SettingsConnections.dc.html" class="i" style="padding: 7px 10px; border-radius: 6px; color: #1b2027; text-decoration: none">Manage connections</a></div>
+<button type="button" class="i" aria-label="Add connection" title="Add connection" onClick="{{toggleMenu}}" aria-expanded="{{menu}}" style="width: 34px; height: 32px; display: grid; place-items: center; border: 0; border-radius: 8px; background: transparent; color: #48505b"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10 4v12M4 10h12"></path></svg></button>
+</div>
+</nav>
+<main style="flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column">
+<header style="display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 12px 14px 12px 20px">
+<h1 style="margin: 0; font-size: 15px; font-weight: 600">build-artifacts</h1>
+<div style="flex: 1 1 20px"></div>
+<div style="display: flex; align-items: center; gap: 6px; width: 200px; box-sizing: border-box; padding: 0 10px; border-radius: 8px; background: #eceef1; color: #565e69"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="9" r="5"></circle><path d="m13 13 3.5 3.5"></path></svg><input type="text" aria-label="Filter by prefix" placeholder="Filter" style="flex: 1 1 0; min-width: 0; height: 32px; border: 0; background: transparent; color: #1b2027; font: inherit"></div>
+<button type="button" class="i" aria-label="Upload" title="Upload"  style="width: 34px; height: 32px; display: grid; place-items: center; border: 0; border-radius: 8px; background: transparent; color: #48505b"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10 12V3M6.5 6.5 10 3l3.5 3.5M4 16h12"></path></svg></button><button type="button" class="i" aria-label="Download" title="Download"  style="width: 34px; height: 32px; display: grid; place-items: center; border: 0; border-radius: 8px; background: transparent; color: #48505b"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3v9M6.5 8.5 10 12l3.5-3.5M4 16h12"></path></svg></button><button type="button" class="i" aria-label="Show inspector" title="Show inspector" onClick="{{toggleInsp}}" aria-pressed="{{insp}}" style="width: 34px; height: 32px; display: grid; place-items: center; border: 0; border-radius: 8px; background: transparent; color: #48505b"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="14" height="12" rx="2"></rect><path d="M12 4v12"></path></svg></button><button type="button" class="i" aria-label="Show request log" title="Show request log" onClick="{{toggleLog}}" aria-pressed="{{log}}" style="width: 34px; height: 32px; display: grid; place-items: center; border: 0; border-radius: 8px; background: transparent; color: #48505b"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="14" height="12" rx="2"></rect><path d="M3 11.5h14"></path></svg></button>
+</header>
+<div style="display: flex; flex-wrap: wrap; gap: 6px; padding: 0 20px 10px; color: #48505b"><a href="#top">build-artifacts</a><span>/</span><a href="#top">releases</a><span>/</span><span style="color: #1b2027; font-weight: 500">2026</span></div>
+<div style="flex: 1 1 auto; overflow-x: auto">
+<table class="t" style="width: 100%; min-width: 540px; text-align: left; font-size: 13px">
+<thead><tr>
+<th scope="col" style="width: 50%; padding: 8px 20px; border-bottom: 1px solid #d3d7dd; font-size: 12px; font-weight: 500; color: #565e69">Name</th>
+<th scope="col" style="width: 15%; padding: 8px 20px; border-bottom: 1px solid #d3d7dd; font-size: 12px; font-weight: 500; color: #565e69; text-align: right">Size</th>
+<th scope="col" style="width: 35%; padding: 8px 20px; border-bottom: 1px solid #d3d7dd; font-size: 12px; font-weight: 500; color: #565e69">Modified</th>
+</tr></thead>
+<tbody>
+<tr><th scope="row" style="padding: 10px 20px; border-bottom: 1px solid #eceef1; font-weight: 500">11/</th><td style="padding: 10px 20px; border-bottom: 1px solid #eceef1; text-align: right; color: #565e69">Folder</td><td style="padding: 10px 20px; border-bottom: 1px solid #eceef1"><br></td></tr>
+<tr><th scope="row" style="padding: 10px 20px; border-bottom: 1px solid #eceef1; font-weight: 500">12/</th><td style="padding: 10px 20px; border-bottom: 1px solid #eceef1; text-align: right; color: #565e69">Folder</td><td style="padding: 10px 20px; border-bottom: 1px solid #eceef1"><br></td></tr>
+<tr><th scope="row" style="padding: 10px 20px; border-bottom: 1px solid #eceef1; font-weight: 400">checksums.txt</th><td style="padding: 10px 20px; border-bottom: 1px solid #eceef1; text-align: right">2 KB</td><td style="padding: 10px 20px; border-bottom: 1px solid #eceef1">23 Dec 2026, 16:42</td></tr>
+<tr><th scope="row" style="padding: 10px 20px; border-bottom: 1px solid #eceef1; font-weight: 500; background: #dcebfa">manifest.json</th><td style="padding: 10px 20px; border-bottom: 1px solid #eceef1; text-align: right; background: #dcebfa">4 KB</td><td style="padding: 10px 20px; border-bottom: 1px solid #eceef1; background: #dcebfa">23 Dec 2026, 16:42</td></tr>
+<tr><th scope="row" style="padding: 10px 20px; border-bottom: 1px solid #eceef1; font-weight: 400">platform-api.tar.gz</th><td style="padding: 10px 20px; border-bottom: 1px solid #eceef1; text-align: right">184 MB</td><td style="padding: 10px 20px; border-bottom: 1px solid #eceef1">23 Dec 2026, 16:41</td></tr>
+<tr><th scope="row" style="padding: 10px 20px; border-bottom: 1px solid #eceef1; font-weight: 400">platform-ui.tar.gz</th><td style="padding: 10px 20px; border-bottom: 1px solid #eceef1; text-align: right">36 MB</td><td style="padding: 10px 20px; border-bottom: 1px solid #eceef1">23 Dec 2026, 16:41</td></tr>
+<tr><th scope="row" style="padding: 10px 20px; border-bottom: 1px solid #eceef1; font-weight: 400">release-notes.md</th><td style="padding: 10px 20px; border-bottom: 1px solid #eceef1; text-align: right">11 KB</td><td style="padding: 10px 20px; border-bottom: 1px solid #eceef1">22 Dec 2026, 09:15</td></tr>
+<tr><th scope="row" style="padding: 10px 20px; border-bottom: 1px solid #eceef1; font-weight: 400">sbom.spdx.json</th><td style="padding: 10px 20px; border-bottom: 1px solid #eceef1; text-align: right">912 KB</td><td style="padding: 10px 20px; border-bottom: 1px solid #eceef1">22 Dec 2026, 09:15</td></tr>
+</tbody>
+</table>
+</div>
+<p style="margin: 0; padding: 10px 20px; font-size: 12px; color: #565e69">2 folders and 6 objects</p>
+</main>
+<aside aria-label="Inspector" style="flex: 1 1 300px; min-width: 0; box-sizing: border-box; padding: 16px; border-left: 1px solid #d3d7dd; display: {{inspDisplay}}; flex-direction: column; gap: 16px">
+<h2 style="margin: 0; font-size: 15px; font-weight: 600">manifest.json</h2>
+<dl style="margin: 0; display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 6px 12px">
+<dt style="color: #565e69">Type</dt><dd style="margin: 0">application/json</dd>
+<dt style="color: #565e69">Size</dt><dd style="margin: 0">4,118 bytes</dd>
+<dt style="color: #565e69">Storage class</dt><dd style="margin: 0">STANDARD</dd>
+<dt style="color: #565e69">ETag</dt><dd style="margin: 0; font-family: 'JetBrains Mono', monospace; font-size: 12px; overflow-wrap: anywhere">9b2e41c07d5fa3368e10c4d27f6b18a5</dd>
+<dt style="color: #565e69">Encryption</dt><dd style="margin: 0">Not reported</dd>
+</dl>
+<h3 style="margin: 0; font-size: 13px; font-weight: 600">Preview</h3>
+<pre style="margin: 0; padding: 12px; border-radius: 8px; background: #f5f6f8; font: 400 12px/19px 'JetBrains Mono', monospace; white-space: pre-wrap; overflow-wrap: anywhere">{
+  "release": "2026.12.3",
+  "commit": "4fa81c2",
+  "artifacts": [
+    "platform-api.tar.gz",
+    "platform-ui.tar.gz"
+  ]
+}</pre>
+<div style="display: flex; flex-wrap: wrap; gap: 8px">
+<button type="button" style="padding: 5px 12px; border: 1px solid #a9b0ba; border-radius: 6px; background: #ffffff">Copy key</button>
+<button type="button" style="padding: 5px 12px; border: 1px solid #a9b0ba; border-radius: 6px; background: #ffffff">Copy S3 URI</button>
+</div>
+</aside>
+</div>
+<section aria-label="Request log" style="display: {{logDisplay}}; border-top: 1px solid #d3d7dd; background: #f5f6f8">
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 8px 16px">
+<h2 style="margin: 0; font-size: 13px; font-weight: 600">Request log</h2>
+<span style="font-size: 12px; color: #565e69">Keys and signatures are never shown</span>
+<div style="flex: 1 1 20px"></div>
+<button type="button" style="padding: 3px 10px; border: 1px solid #a9b0ba; border-radius: 6px; background: #ffffff; font-size: 12px">Copy as AWS CLI</button>
+</div>
+<div style="overflow-x: auto">
+<table class="t" style="width: 100%; min-width: 760px; text-align: left; font: 400 12px/18px 'JetBrains Mono', monospace">
+<thead><tr>
+<th scope="col" style="width: 12%; padding: 4px 16px; font-weight: 500; color: #565e69">Time</th>
+<th scope="col" style="width: 20%; padding: 4px 16px; font-weight: 500; color: #565e69">Operation</th>
+<th scope="col" style="width: 38%; padding: 4px 16px; font-weight: 500; color: #565e69">Target</th>
+<th scope="col" style="width: 20%; padding: 4px 16px; font-weight: 500; color: #565e69">Status</th>
+<th scope="col" style="width: 10%; padding: 4px 16px; font-weight: 500; color: #565e69; text-align: right">Duration</th>
+</tr></thead>
+<tbody>
+<tr><td style="padding: 4px 16px">16:58:12</td><td style="padding: 4px 16px">GetObject</td><td style="padding: 4px 16px">releases/2026/manifest.json</td><td style="padding: 4px 16px">206</td><td style="padding: 4px 16px; text-align: right">38 ms</td></tr>
+<tr><td style="padding: 4px 16px">16:58:12</td><td style="padding: 4px 16px">HeadObject</td><td style="padding: 4px 16px">releases/2026/manifest.json</td><td style="padding: 4px 16px">200</td><td style="padding: 4px 16px; text-align: right">21 ms</td></tr>
+<tr><td style="padding: 4px 16px; background: #fbe6e2">16:58:09</td><td style="padding: 4px 16px; background: #fbe6e2">HeadObject</td><td style="padding: 4px 16px; background: #fbe6e2">releases/2026/index.json</td><td style="padding: 4px 16px; background: #fbe6e2; color: #96210f; font-weight: 500">404 Not Found</td><td style="padding: 4px 16px; background: #fbe6e2; text-align: right">19 ms</td></tr>
+<tr><td style="padding: 4px 16px 12px">16:58:09</td><td style="padding: 4px 16px 12px">ListObjectsV2</td><td style="padding: 4px 16px 12px">releases/2026/</td><td style="padding: 4px 16px 12px">200</td><td style="padding: 4px 16px 12px; text-align: right">64 ms</td></tr>
+</tbody>
+</table>
+</div>
+</section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1360,"height":860}}'>
+class Component extends DCLogic {
+constructor(p) { super(p); this.state = { insp: true, log: true, menu: true }; }
+renderVals() { const s = this.state; const f = (k) => () => this.setState({ [k]: !this.state[k] }); return { insp: s.insp, log: s.log, menu: s.menu, inspDisplay: s.insp ? 'flex' : 'none', logDisplay: s.log ? 'block' : 'none', menuDisplay: s.menu ? 'flex' : 'none', toggleInsp: f('insp'), toggleLog: f('log'), toggleMenu: f('menu') }; }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Preview: YAML</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+body{margin:0}
+a{color:#0b5cad}a:hover{color:#083f78}
+button{font:inherit;color:inherit;cursor:pointer}
+</style>
+</helmet>
+<div style="min-height: 480px; box-sizing: border-box; display: flex; flex-direction: column; background: #ffffff; color: #1b2027; font-family: Inter, system-ui, sans-serif; font-size: 13px; line-height: 20px">
+<header style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 16px; background: #eceef1; border-bottom: 1px solid #d3d7dd"><span style="font-size: 14px; font-weight: 600">deployment.yaml</span><span style="color: #48505b">YAML, 2 KB</span></header>
+<div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 16px; border-bottom: 1px solid #d3d7dd"><fieldset style="margin: 0; padding: 0; border: 0; display: flex; gap: 14px"><legend style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%)">View</legend><label style="display: flex; align-items: center; gap: 6px"><input type="radio" name="view" checked style="margin: 0; width: 16px; height: 16px; accent-color: #0b5cad">Formatted</label><label style="display: flex; align-items: center; gap: 6px"><input type="radio" name="view" style="margin: 0; width: 16px; height: 16px; accent-color: #0b5cad">Raw</label></fieldset><button type="button" style="padding: 7px 16px; border: 1px solid #a9b0ba; border-radius: 6px; background: #ffffff">Download</button></div>
+<main style="flex: 1 1 auto; overflow-x: auto"><h1 style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); margin: 0">Preview of deployment.yaml</h1><pre style="margin: 0; padding: 14px 16px; font: 400 13px/22px 'JetBrains Mono', monospace"><span style="color: #6a727d"> 1</span>  <span style="color: #0b5cad">apiVersion:</span> <span style="color: #17512a">apps/v1</span>
+<span style="color: #6a727d"> 2</span>  <span style="color: #0b5cad">kind:</span> <span style="color: #17512a">Deployment</span>
+<span style="color: #6a727d"> 3</span>  <span style="color: #0b5cad">metadata:</span>
+<span style="color: #6a727d"> 4</span>    <span style="color: #0b5cad">name:</span> <span style="color: #17512a">platform-api</span>
+<span style="color: #6a727d"> 5</span>    <span style="color: #0b5cad">labels:</span>
+<span style="color: #6a727d"> 6</span>      <span style="color: #0b5cad">app:</span> <span style="color: #17512a">platform-api</span>
+<span style="color: #6a727d"> 7</span>  <span style="color: #0b5cad">spec:</span>
+<span style="color: #6a727d"> 8</span>    <span style="color: #0b5cad">replicas:</span> <span style="color: #17512a">3</span>
+<span style="color: #6a727d"> 9</span>    <span style="color: #0b5cad">template:</span>
+<span style="color: #6a727d">10</span>      <span style="color: #0b5cad">spec:</span>
+<span style="color: #6a727d">11</span>        <span style="color: #0b5cad">containers:</span>
+<span style="color: #6a727d">12</span>          - <span style="color: #0b5cad">name:</span> <span style="color: #17512a">api</span>
+<span style="color: #6a727d">13</span>            <span style="color: #0b5cad">image:</span> <span style="color: #17512a">registry.example.com/platform-api:2026.12.3</span></pre></main>
+<p style="margin: 0; padding: 8px 16px; border-top: 1px solid #d3d7dd; color: #565e69; font-size: 12px">Space to close, arrow keys for the next object</p>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":640,"height":480}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

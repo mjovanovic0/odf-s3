@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Choose connections</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+body{margin:0}
+a{color:#0b5cad}a:hover{color:#083f78}
+button{font:inherit;color:inherit;cursor:pointer}
+.t{border-collapse:separate;border-spacing:0;overflow:clip}
+.t tbody tr:last-child td,.t tbody tr:last-child th{border-bottom:0}
+</style>
+</helmet>
+<div style="min-height: 860px; box-sizing: border-box; padding: 28px; display: flex; flex-direction: column; gap: 20px; background: #ffffff; color: #1b2027; font-family: Inter, system-ui, sans-serif; font-size: 13px; line-height: 20px">
+<div style="display: flex; flex-direction: column; gap: 4px">
+<h1 style="margin: 0; font-size: 20px; line-height: 28px; font-weight: 600">Choose connections from cluster-a</h1>
+<p style="margin: 0; color: #48505b">Connected as jdoe. OpenShift Data Foundation 4.22.6 found.</p>
+</div>
+
+<div style="overflow-x: auto; border: 1px solid #d3d7dd; border-radius: 8px">
+<table class="t" style="width: 100%; min-width: 620px; text-align: left">
+<thead><tr>
+<th scope="col" style="width: 40%; padding: 8px 14px; background: #f5f6f8; border-bottom: 1px solid #d3d7dd; font-size: 12px; font-weight: 500; color: #565e69">Connection</th>
+<th scope="col" style="width: 25%; padding: 8px 14px; background: #f5f6f8; border-bottom: 1px solid #d3d7dd; font-size: 12px; font-weight: 500; color: #565e69">Namespace</th>
+<th scope="col" style="width: 35%; padding: 8px 14px; background: #f5f6f8; border-bottom: 1px solid #d3d7dd; font-size: 12px; font-weight: 500; color: #565e69">Access</th>
+</tr></thead>
+<tbody>
+<tr><th scope="row" style="padding: 10px 14px; border-bottom: 1px solid #eceef1; font-weight: 600"><label style="display: flex; align-items: center; gap: 10px"><input type="checkbox" checked style="width: 16px; height: 16px; margin: 0; accent-color: #0b5cad">MCG, all buckets</label></th><td style="padding: 10px 14px; border-bottom: 1px solid #eceef1">openshift-storage</td><td style="padding: 10px 14px; border-bottom: 1px solid #eceef1">All MCG buckets</td></tr>
+<tr><th scope="row" style="padding: 10px 14px; border-bottom: 1px solid #eceef1; font-weight: 400"><label style="display: flex; align-items: center; gap: 10px"><input type="checkbox" checked style="width: 16px; height: 16px; margin: 0; accent-color: #0b5cad">model-registry</label></th><td style="padding: 10px 14px; border-bottom: 1px solid #eceef1">team-a</td><td style="padding: 10px 14px; border-bottom: 1px solid #eceef1">One bucket</td></tr>
+<tr><th scope="row" style="padding: 10px 14px; border-bottom: 1px solid #eceef1; font-weight: 400"><label style="display: flex; align-items: center; gap: 10px"><input type="checkbox" checked style="width: 16px; height: 16px; margin: 0; accent-color: #0b5cad">reports</label></th><td style="padding: 10px 14px; border-bottom: 1px solid #eceef1">team-a</td><td style="padding: 10px 14px; border-bottom: 1px solid #eceef1">One bucket</td></tr>
+<tr><th scope="row" style="padding: 10px 14px; border-bottom: 1px solid #eceef1; font-weight: 400"><label style="display: flex; align-items: center; gap: 10px"><input type="checkbox" style="width: 16px; height: 16px; margin: 0; accent-color: #0b5cad">backups</label></th><td style="padding: 10px 14px; border-bottom: 1px solid #eceef1">team-b</td><td style="padding: 10px 14px; border-bottom: 1px solid #eceef1">One bucket</td></tr>
+<tr><th scope="row" style="padding: 10px 14px; border-bottom: 1px solid #eceef1; font-weight: 400; color: #565e69"><label style="display: flex; align-items: center; gap: 10px"><input type="checkbox" disabled style="width: 16px; height: 16px; margin: 0">invoices</label></th><td style="padding: 10px 14px; border-bottom: 1px solid #eceef1; color: #565e69">team-c</td><td style="padding: 10px 14px; border-bottom: 1px solid #eceef1; color: #96210f">Claim is still pending</td></tr>
+<tr><th scope="row" style="padding: 10px 14px; border-bottom: 1px solid #eceef1; font-weight: 400; color: #565e69"><label style="display: flex; align-items: center; gap: 10px"><input type="checkbox" disabled style="width: 16px; height: 16px; margin: 0">payments</label></th><td style="padding: 10px 14px; border-bottom: 1px solid #eceef1; color: #565e69">team-d</td><td style="padding: 10px 14px; border-bottom: 1px solid #eceef1; color: #96210f">You can't read this secret</td></tr>
+</tbody>
+</table>
+</div>
+
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 12px 16px; border-radius: 8px; background: #fbe6e2">
+<p style="margin: 0; flex: 1 1 320px"><strong style="font-weight: 600">1 connection needs a permission you don't have.</strong> Missing: <span style="font: 400 12px/20px 'JetBrains Mono', monospace">get secrets</span> in team-d.</p>
+<button type="button" style="padding: 5px 12px; border: 1px solid #a9b0ba; border-radius: 6px; background: #ffffff">Copy request</button>
+</div>
+
+<section style="padding: 14px 16px; border-radius: 8px; background: #f5f6f8; display: flex; flex-direction: column; gap: 6px">
+<h2 style="margin: 0; font-size: 13px; font-weight: 600">Endpoint</h2>
+<p style="margin: 0; font: 400 12px/20px 'JetBrains Mono', monospace; overflow-wrap: anywhere">https://s3-openshift-storage.apps.cluster-a.example.com</p>
+<p style="margin: 0; color: #48505b">Claims name an address that only works inside the cluster. The app uses this Route instead.</p>
+</section>
+
+<p style="margin: 0; color: #48505b">System accounts are hidden. Chosen buckets are saved as normal S3 connections, with their keys in the macOS Keychain.</p>
+
+<div style="flex: 1 1 auto"></div>
+<div style="display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px">
+<a href="Main.dc.html" style="padding: 7px 16px; border: 1px solid #a9b0ba; border-radius: 6px; color: #1b2027; text-decoration: none">Cancel</a>
+<a href="Main.dc.html" style="padding: 8px 16px; border-radius: 6px; background: #0b5cad; color: #ffffff; font-weight: 500; text-decoration: none">Add 3 connections</a>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":760,"height":860}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Settings: Clusters</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+body{margin:0}
+a{color:#0b5cad}a:hover{color:#083f78}
+button,select{font:inherit;color:inherit;cursor:pointer}
+.t{border-collapse:separate;border-spacing:0;overflow:clip}
+.t tbody tr:last-child td,.t tbody tr:last-child th{border-bottom:0}
+.i:hover{background:#e3e6eb}
+</style>
+</helmet>
+<div style="min-height: 560px; box-sizing: border-box; display: flex; flex-direction: column; background: #ffffff; color: #1b2027; font-family: Inter, system-ui, sans-serif; font-size: 13px; line-height: 20px">
+<header style="padding: 12px 16px; background: #eceef1; border-bottom: 1px solid #d3d7dd; display: flex; flex-direction: column; align-items: center; gap: 8px">
+<h1 style="margin: 0; font-size: 14px; font-weight: 600">Clusters</h1>
+<nav aria-label="Settings" style="display: flex; flex-wrap: wrap; justify-content: center; gap: 4px">
+<a href="SettingsGeneral.dc.html" style="width: 92px; padding: 8px 0 6px; display: flex; flex-direction: column; align-items: center; gap: 4px; border-radius: 8px; text-decoration: none; font-size: 12px; line-height: 16px; color: #48505b"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h8M15 6h1M4 14h1M8 14h8"></path><circle cx="13.5" cy="6" r="1.7"></circle><circle cx="6.5" cy="14" r="1.7"></circle></svg>General</a>
+<a href="SettingsConnections.dc.html" style="width: 92px; padding: 8px 0 6px; display: flex; flex-direction: column; align-items: center; gap: 4px; border-radius: 8px; text-decoration: none; font-size: 12px; line-height: 16px; color: #48505b"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8.5 11.5 11.5 8.5M9 6l1.5-1.5a3.2 3.2 0 0 1 4.5 4.5L13.5 10.5M11 14l-1.500 1.500a3.2 3.2 0 0 1-4.500-4.500L6.500 9.500"></path></svg>Connections</a>
+<a href="SettingsClusters.dc.html" aria-current="page" style="width: 92px; padding: 8px 0 6px; display: flex; flex-direction: column; align-items: center; gap: 4px; border-radius: 8px; text-decoration: none; font-size: 12px; line-height: 16px; background: #dcdfe4; color: #0b5cad; font-weight: 500"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3l6 3.500v7L10 17l-6-3.500v-7z"></path><path d="M4 6.500l6 3.500 6-3.500M10 10v7"></path></svg>Clusters</a>
+<a href="FinderSettings.dc.html" style="width: 92px; padding: 8px 0 6px; display: flex; flex-direction: column; align-items: center; gap: 4px; border-radius: 8px; text-decoration: none; font-size: 12px; line-height: 16px; color: #48505b"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6a1.500 1.500 0 0 1 1.500-1.500H8l1.500 2h6A1.500 1.500 0 0 1 17 8v6a1.500 1.500 0 0 1-1.500 1.500h-11A1.500 1.500 0 0 1 3 14z"></path></svg>Finder</a>
+</nav>
+</header>
+<div style="flex: 1 1 auto; display: flex; flex-wrap: wrap; align-items: stretch">
+<div style="flex: 1 1 210px; box-sizing: border-box; padding: 12px 10px 8px; background: #f5f6f8; border-right: 1px solid #d3d7dd; display: flex; flex-direction: column; gap: 2px">
+<button type="button" aria-current="true" style="text-align: left; border: 0; border-radius: 6px; padding: 7px 10px; display: flex; flex-direction: column; background: #0b5cad; color: #ffffff"><span style="font-weight: 500">cluster-a</span><span style="font-size: 12px; line-height: 16px; color: #ffffff">3 connections</span></button>
+<button type="button" style="text-align: left; border: 0; border-radius: 6px; padding: 7px 10px; display: flex; flex-direction: column; background: transparent; color: #1b2027"><span style="font-weight: 500">cluster-b</span><span style="font-size: 12px; line-height: 16px; color: #565e69">1 connection</span></button>
+<div style="flex: 1 1 auto"></div>
+<div style="display: flex; gap: 2px"><a href="Kubeconfig.dc.html" class="i" aria-label="Add cluster" title="Add cluster" style="width: 34px; height: 32px; display: grid; place-items: center; border-radius: 8px; color: #48505b"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10 4v12M4 10h12"></path></svg></a><button type="button" class="i" aria-label="Remove cluster" title="Remove cluster"  style="width: 34px; height: 32px; display: grid; place-items: center; border: 0; border-radius: 8px; background: transparent; color: #48505b"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10h12"></path></svg></button></div>
+</div>
+<main style="flex: 999 1 420px; min-width: 0; box-sizing: border-box; padding: 24px 28px; display: flex; flex-direction: column; gap: 14px">
+<div style="display: grid; grid-template-columns: 110px minmax(0, 1fr); align-items: center; gap: 14px"><label for="n" style="text-align: right; color: #48505b">Name</label><input id="n" type="text" value="cluster-a" style="width: 100%; box-sizing: border-box; padding: 6px 10px; border: 1px solid #8c949f; border-radius: 6px; background: #ffffff; color: #1b2027; font: 400 13px/20px Inter, system-ui, sans-serif"></div>
+<div style="display: grid; grid-template-columns: 110px minmax(0, 1fr); align-items: start; gap: 14px"><span style="text-align: right; color: #48505b">Kubeconfig</span><div style="display: flex; flex-direction: column; align-items: flex-start; gap: 8px"><span style="font: 400 12px/20px 'JetBrains Mono', monospace">~/.kube/config</span><button type="button" style="padding: 5px 12px; border: 1px solid #a9b0ba; border-radius: 6px; background: #ffffff">Choose another file</button></div></div>
+<div style="display: grid; grid-template-columns: 110px minmax(0, 1fr); align-items: start; gap: 14px"><span style="text-align: right; color: #48505b">Context</span><div style="display: flex; flex-direction: column; align-items: flex-start; gap: 8px"><span>cluster-a, as jdoe</span></div></div>
+<div style="display: grid; grid-template-columns: 110px minmax(0, 1fr); align-items: start; gap: 14px"><span style="text-align: right; color: #48505b">API server</span><div style="display: flex; flex-direction: column; align-items: flex-start; gap: 8px"><span style="font: 400 12px/20px 'JetBrains Mono', monospace; overflow-wrap: anywhere">https://api.cluster-a.example.com:6443</span></div></div>
+<div style="display: grid; grid-template-columns: 110px minmax(0, 1fr); align-items: start; gap: 14px"><span style="text-align: right; color: #48505b">Last searched</span><div style="display: flex; flex-direction: column; align-items: flex-start; gap: 8px"><span>24 Dec 2026, 16:58. 3 of 6 buckets added.</span></div></div>
+<div style="flex: 1 1 auto"></div>
+<div style="display: flex; justify-content: flex-end"><a href="Discovery.dc.html" style="padding: 7px 14px; border-radius: 6px; background: #0b5cad; color: #ffffff; font-weight: 500; text-decoration: none">Find buckets</a></div>
+</main>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":800,"height":560}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

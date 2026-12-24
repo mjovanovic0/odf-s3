@@ -1,0 +1,73 @@
+# S3
+
+A native macOS app that browses any S3 server, finds S3 buckets on OpenShift Data Foundation (ODF) from a kubeconfig, and shows chosen buckets in Finder.
+
+- `docs/design.md` is the specification. Read all of it before writing code.
+- `docs/screens/*.png` show the layout, numbered in reading order. `docs/screens/source/` holds the HTML they came from.
+- If code and design disagree, say so and ask. Don't change the design silently.
+
+## Decided, don't reopen
+
+These were considered and rejected. Don't add them back, even as options:
+
+- Port-forwarding to a cluster
+- An OAuth or browser login to OpenShift. The user provides a kubeconfig.
+- Creating bucket claims, or any other write to a cluster
+- A read-only mode or lock for connections. Only Finder has an "Allow changes" switch.
+- Sharing connections as files
+- A background service. The app and the Finder extension each talk to S3 directly.
+- Support for anything older than macOS 27
+
+## Technical choices
+
+- Swift, SwiftUI, macOS 27 SDK, deployment target macOS 27.
+- The object list is an AppKit `NSTableView`, loaded page by page as it scrolls.
+- S3 through the AWS SDK for Swift, with `endpoint` and `forcePathStyle` set per connection. For any server other than AWS, set `requestChecksumCalculation` to send checksums only when required.
+- The SDK's own HTTP client can't accept a certificate at runtime. Write one HTTP client on `URLSession` that conforms to the SDK's `HTTPClient` protocol, checks accepted SHA-256 fingerprints, and also serves the Kubernetes calls.
+- Kubernetes: plain REST calls. No dependency on `oc` or `kubectl`.
+- Keys live in a Keychain access group shared by the app and the Finder extension.
+- The Finder extension uses `NSFileProviderReplicatedExtension` and runs in the App Sandbox. The main app is not sandboxed, because kubeconfig credential commands must be able to run.
+- Distribution is outside the App Store: Developer ID, hardened runtime, notarized.
+
+Suggested structure:
+
+| Part | Holds |
+| --- | --- |
+| `S3Core` (Swift package) | Connections, Keychain, HTTP client, certificates, S3 calls, request log |
+| `KubeCore` (Swift package) | Kubeconfig parsing, Kubernetes calls, ODF discovery, Route mapping |
+| `S3` (app) | Windows, sheets, Settings, previews |
+| `S3Finder` (extension) | File Provider extension, using `S3Core` only |
+
+## Look and feel
+
+The screens define layout, content and wording, not styling. Use native macOS controls, SF Symbols, system fonts and the user's accent color. Support light and dark mode, the keyboard and VoiceOver.
+
+Not drawn yet: delete and overwrite confirmations, tag editing, upload progress. Propose these from the rules in the design, and show them before building on them.
+
+## Safety rules for development
+
+- **Clusters are read-only.** Only `get`, `list` and `auth can-i`. Never create, change or delete anything on a cluster.
+- **Never print secret values**, tokens or keys, in output, logs, tests or commits. Show key names only.
+- **Upload and delete only in a test bucket the user has named.** If no test bucket has been named, ask.
+- **Don't touch the installed `/Applications/S3.app`.** Development builds are called **S3 Dev**, with their own bundle ID.
+- Don't commit kubeconfigs, signing files or provisioning profiles.
+
+## Milestones
+
+Stop after each one, show what works, and wait for the user before starting the next.
+
+0. **Three checks.** Small and throwaway if needed, to prove the risky parts:
+   1. List, upload and delete in a test bucket on MCG, and on RGW if a test bucket exists there.
+   2. Read a kubeconfig and call the API with a token, a client certificate and a credential command.
+   3. Show one bucket in Finder, read-only, with the app closed.
+1. **Browse.** Manual connections, object list, preview, download, request log, certificate warnings, and the error, empty and loading states.
+2. **Connect to OpenShift.** Kubeconfig contexts, several clusters, MCG and RGW discovery, Route mapping, permission errors.
+3. **Change data.** Upload, delete and tags, asking before a delete or an overwrite.
+4. **Join Finder.** Read-only first, then writing behind its switch.
+
+Write unit tests for kubeconfig parsing, Route mapping, certificate decisions and file type detection. They need no cluster.
+
+## Ask the user before starting
+
+- The bundle ID and the Apple Developer team ID to use
+- Which bucket may be used for upload and delete tests
