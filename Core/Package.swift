@@ -8,6 +8,7 @@ let package = Package(
         .library(name: "S3Core", targets: ["S3Core"]),
         .library(name: "KubeCore", targets: ["KubeCore"]),
         .library(name: "PreviewCore", targets: ["PreviewCore"]),
+        .library(name: "FinderCore", targets: ["FinderCore"]),
     ],
     dependencies: [
         .package(url: "https://github.com/awslabs/aws-sdk-swift", exact: "1.8.55"),
@@ -21,8 +22,11 @@ let package = Package(
         .target(name: "KubeCore", dependencies: ["S3Core", .product(name: "Yams", package: "Yams")]),
         // What a file is and how to show it. Knows nothing about S3.
         .target(name: "PreviewCore", dependencies: [.product(name: "Yams", package: "Yams")]),
+        // What Finder knows about buckets, and how changes go both ways. Knows nothing about File Provider.
+        .target(name: "FinderCore", dependencies: ["S3Core"]),
         // Runs checks against real servers from the command line.
-        .executableTarget(name: "Checks", dependencies: ["S3Core", "KubeCore"]),
+        .executableTarget(name: "Checks", dependencies: ["S3Core", "KubeCore", "FinderCore"]),
+        .testTarget(name: "FinderCoreTests", dependencies: ["FinderCore"]),
         .testTarget(name: "S3CoreTests", dependencies: ["S3Core"]),
         .testTarget(name: "KubeCoreTests", dependencies: ["KubeCore"]),
         .testTarget(name: "PreviewCoreTests", dependencies: ["PreviewCore"]),

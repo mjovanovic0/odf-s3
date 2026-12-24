@@ -70,7 +70,8 @@ public final class S3Service: Sendable {
                 forcePathStyle: connection.usesPathStyle,
                 endpoint: connection.isAWS ? nil : connection.endpoint.absoluteString,
                 httpClientEngine: SDKHTTPClient(transport: transport, connection: connection.name,
-                                                endpoint: connection.endpoint, region: connection.region, log: log)))
+                                                endpoint: connection.endpoint, region: connection.region, log: log),
+                httpInterceptorProviders: [KeepSlash()]))
         }
         self.client = try client(HTTPTransport(accepted: accepted))
         rawClient = try client(RawTransport(trust: TrustCheck(accepted: accepted, authorities: [])))

@@ -39,14 +39,14 @@ extension S3Service {
     // MARK: Uploading
 
     /// S3 takes at most 10,000 parts.
-    static func partSize(for size: Int64) -> Int {
+    public static func partSize(for size: Int64) -> Int {
         let step = Int64(1 << 20)
         return max(partSize, Int((size / 9000 + step) / step * step))
     }
 
     /// Uploads a file, in parts when it is larger than one part. A cancelled or failed upload leaves nothing behind.
     public func upload(_ file: URL, bucket: String, key: String, contentType: String? = nil, contentEncoding: String? = nil,
-                       progress: @Sendable (Int64) -> Void = { _ in }) async throws {
+                       metadata: [String: String]? = nil, progress: @Sendable (Int64) -> Void = { _ in }) async throws {
         func state() throws -> (size: Int64, modified: Date?) {
             let values = try FileManager.default.attributesOfItem(atPath: file.resolvingSymlinksInPath().path)
             return ((values[.size] as? NSNumber)?.int64Value ?? 0, values[.modificationDate] as? Date)
@@ -66,7 +66,7 @@ extension S3Service {
             try checkUnchanged(Int64(first.count))
             _ = try await perform("PutObject", bucket, key, options: ["--key", key, "--body", file.lastPathComponent]) {
                 try await client.putObject(input: PutObjectInput(
-                    body: .data(first), bucket: bucket, contentEncoding: contentEncoding, contentType: contentType, key: key))
+                    body: .data(first), bucket: bucket, contentEncoding: contentEncoding, contentType: contentType, key: key, metadata: metadata))
             }
             progress(Int64(first.count))
             return
@@ -74,7 +74,7 @@ extension S3Service {
 
         let started = try await perform("CreateMultipartUpload", bucket, key, options: ["--key", key]) {
             try await client.createMultipartUpload(input: CreateMultipartUploadInput(
-                bucket: bucket, contentEncoding: contentEncoding, contentType: contentType, key: key))
+                bucket: bucket, contentEncoding: contentEncoding, contentType: contentType, key: key, metadata: metadata))
         }
         guard let id = started.uploadId else { throw URLError(.badServerResponse) }
         do {
@@ -105,6 +105,25 @@ extension S3Service {
                 }
             }.value
             throw error
+        }
+    }
+
+    /// Stores an object without contents, such as the one that stands for an empty folder.
+    public func putEmpty(bucket: String, key: String) async throws {
+        _ = try await perform("PutObject", bucket, key, options: ["--key", key]) {
+            try await client.putObject(input: PutObjectInput(body: .data(Data()), bucket: bucket, key: key))
+        }
+    }
+
+    /// The largest object that one copy request takes.
+    public static let copyLimit: Int64 = 5 << 30
+
+    /// Copies an object on the server, with its metadata and tags.
+    public func copy(bucket: String, key: String, toBucket: String, toKey: String) async throws {
+        let plain = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~/")
+        let source = "\(bucket)/\(key)".addingPercentEncoding(withAllowedCharacters: plain) ?? ""
+        _ = try await perform("CopyObject", toBucket, toKey, options: ["--key", toKey, "--copy-source", source]) {
+            try await client.copyObject(input: CopyObjectInput(bucket: toBucket, copySource: source, key: toKey))
         }
     }
 

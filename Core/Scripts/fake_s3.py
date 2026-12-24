@@ -128,9 +128,15 @@ BUCKETS["versioned"] = {   # keeps old versions, and nobody may change locked/
 }
 TAGS = {("build-artifacts", R + "manifest.json"): {"team": "platform", "keep-until": "2027-06-30"}}
 UPLOADS = {}
+META = {}
+MODIFIED = {}
 CHANGE = threading.Lock()
 SORTED = {name: sorted(keys, key=lambda k: k.encode()) for name, keys in BUCKETS.items()}
 seen_busy = set()
+
+
+def modified(bucket, key):
+    return MODIFIED.get((bucket, key)) or NOW - datetime.timedelta(minutes=zlib.crc32(key.encode()) % 600)
 
 
 class Handler(http.server.BaseHTTPRequestHandler):
@@ -155,7 +161,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         name, _, key = unquote(url.path).lstrip("/").partition("/")
         return name, key, {k: v[0] for k, v in parse_qs(url.query, keep_blank_values=True).items()}
 
-    def store(self, bucket, key, value):
+    def store(self, bucket, key, value, meta=None):
         """Saves an object, or deletes it when value is None. False when the key is locked."""
         if key.startswith("locked/"):
             return False
@@ -170,7 +176,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 if not exists:
                     bisect.insort(keys, key, key=lambda k: k.encode())
             TAGS.pop((bucket, key), None)
+            META[bucket, key] = meta or {}
+            MODIFIED[bucket, key] = datetime.datetime.now(datetime.timezone.utc)
         return True
+
+    def meta(self):
+        return {k.lower(): v for k, v in self.headers.items() if k.lower().startswith("x-amz-meta-")}
 
     def change(self):
         """Common checks for requests that change something. Returns the address and the body, or None."""
@@ -200,9 +211,19 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 return self.fail(404, "NoSuchUpload", "The upload does not exist")
             UPLOADS[query["uploadId"]]["parts"][int(query["partNumber"])] = body
             return self.answer(200, headers=[("ETag", etag)])
+        if source := self.headers.get("x-amz-copy-source"):
+            source_bucket, _, source_key = unquote(source).lstrip("/").partition("/")
+            if source_key not in BUCKETS.get(source_bucket, {}):
+                return self.fail(404, "NoSuchKey", "The key does not exist")
+            tags = TAGS.get((source_bucket, source_key))
+            if not self.store(bucket, key, BUCKETS[source_bucket][source_key], META.get((source_bucket, source_key))):
+                return self.fail(403, "AccessDenied", "Access Denied")
+            if tags:
+                TAGS[bucket, key] = tags
+            return self.answer(200, f"<?xml version='1.0'?><CopyObjectResult><ETag>x</ETag></CopyObjectResult>".encode(), [("Content-Type", "application/xml")])
         if DELAY:
             time.sleep(DELAY)
-        if not self.store(bucket, key, (body, self.headers.get("Content-Type"), self.headers.get("Content-Encoding"))):
+        if not self.store(bucket, key, (body, self.headers.get("Content-Type"), self.headers.get("Content-Encoding")), self.meta()):
             return self.fail(403, "AccessDenied", "Access Denied")
         self.answer(200, headers=[("ETag", etag)])
 
@@ -222,12 +243,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.answer(200, f"<?xml version='1.0'?><DeleteResult>{errors}</DeleteResult>".encode(), [("Content-Type", "application/xml")])
         if "uploads" in query:
             upload = f"upload-{len(UPLOADS) + 1}"
-            UPLOADS[upload] = {"parts": {}, "type": self.headers.get("Content-Type")}
+            UPLOADS[upload] = {"parts": {}, "type": self.headers.get("Content-Type"), "meta": self.meta()}
             return self.answer(200, f"<?xml version='1.0'?><InitiateMultipartUploadResult><UploadId>{upload}</UploadId></InitiateMultipartUploadResult>".encode())
         if query.get("uploadId") in UPLOADS:
             upload = UPLOADS.pop(query["uploadId"])
             parts = upload["parts"]
-            if not self.store(bucket, key, (b"".join(parts[n] for n in sorted(parts)), upload["type"], None)):
+            if not self.store(bucket, key, (b"".join(parts[n] for n in sorted(parts)), upload["type"], None), upload["meta"]):
                 return self.fail(403, "AccessDenied", "Access Denied")
             return self.answer(200, b"<?xml version='1.0'?><CompleteMultipartUploadResult><ETag>x</ETag></CompleteMultipartUploadResult>")
         self.fail(501, "NotImplemented", "Not implemented")
@@ -276,7 +297,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.answer(200, f"<?xml version='1.0'?><Tagging><TagSet>{rows}</TagSet></Tagging>".encode())
         body, kind, encoding = BUCKETS[name][key]
         etag = '"' + hashlib.md5(body).hexdigest() + '"'
-        headers = [("ETag", etag), ("Last-Modified", NOW.strftime("%a, %d %b %Y %H:%M:%S GMT")), ("x-amz-meta-team", "platform")]
+        headers = [("ETag", etag), ("Last-Modified", modified(name, key).strftime("%a, %d %b %Y %H:%M:%S GMT")), *META.get((name, key), {"x-amz-meta-team": "platform"}).items()]
         if kind:
             headers.append(("Content-Type", kind))
         if encoding:
@@ -317,9 +338,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 objects.append(last)
                 index += 1
         more = index < len(keys) and keys[index].startswith(prefix)
-        rows = "".join(f"<Contents><Key>{escape(k)}</Key><LastModified>{(NOW - datetime.timedelta(minutes=i)).strftime('%Y-%m-%dT%H:%M:%S.000Z')}</LastModified>"
-                       f"<ETag>&quot;{hashlib.md5(k.encode()).hexdigest()}&quot;</ETag><Size>{len(BUCKETS[bucket][k][0])}</Size><StorageClass>STANDARD</StorageClass></Contents>"
-                       for i, k in enumerate(objects))
+        rows = "".join(f"<Contents><Key>{escape(k)}</Key><LastModified>{modified(bucket, k).strftime('%Y-%m-%dT%H:%M:%S.%f')[:-3] + 'Z'}</LastModified>"
+                       f"<ETag>&quot;{hashlib.md5(BUCKETS[bucket][k][0]).hexdigest()}&quot;</ETag><Size>{len(BUCKETS[bucket][k][0])}</Size><StorageClass>STANDARD</StorageClass></Contents>"
+                       for k in objects)
         rows += "".join(f"<CommonPrefixes><Prefix>{escape(f)}</Prefix></CommonPrefixes>" for f in folders)
         token = f"<NextContinuationToken>{escape(last)}</NextContinuationToken>" if more else ""
         self.answer(200, f"<?xml version='1.0' encoding='UTF-8'?><ListBucketResult><IsTruncated>{'true' if more else 'false'}</IsTruncated>{token}{rows}</ListBucketResult>".encode(),

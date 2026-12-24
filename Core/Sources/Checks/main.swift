@@ -1,5 +1,6 @@
 // Checks against real servers. Prints results only: never a key, token or secret value.
 import CryptoKit
+import FinderCore
 import Foundation
 import Synchronization
 import KubeCore
@@ -204,6 +205,7 @@ let testBucket = "odf-s3-test"
         return "\(total) entries in 2 pages"
     }
     await changes(service, bucket: testBucket, prefix: prefix + "changes/", folder: folder)
+    await finder(connection, bucket: testBucket, prefix: prefix + "finder/", folder: folder)
     await check("Delete what was created") {
         for key in created {
             precondition(key.hasPrefix(prefix))
@@ -237,6 +239,19 @@ let testBucket = "odf-s3-test"
         let object = try await service.existing(bucket: bucket, key: prefix + "set/file 0.json")
         try expect(object?.contentType == "application/json", object?.contentType ?? "no type")
         try expect(try await service.existing(bucket: bucket, key: prefix + "set/nothing") == nil, "a missing key exists")
+        return nil
+    }
+    await check("A key that ends in / is another object") {
+        try await service.putEmpty(bucket: bucket, key: prefix + "slash/")
+        let file = folder.appending(path: "slash")
+        try Data("file".utf8).write(to: file)
+        try await service.upload(file, bucket: bucket, key: prefix + "slash")
+        let sizes = [try await service.head(bucket: bucket, key: prefix + "slash/").size, try await service.head(bucket: bucket, key: prefix + "slash").size]
+        try expect(sizes == [0, 4], "\(sizes)")
+        try await service.delete(bucket: bucket, key: prefix + "slash/")
+        try expect(try await service.existing(bucket: bucket, key: prefix + "slash/") == nil, "it is still there")
+        try expect(try await service.existing(bucket: bucket, key: prefix + "slash") != nil, "the wrong object was deleted")
+        try await service.delete(bucket: bucket, key: prefix + "slash")
         return nil
     }
     await check("Tags: write, read, remove") {
@@ -273,11 +288,163 @@ let testBucket = "odf-s3-test"
     }
 }
 
+/// What Finder does with a location, without Finder. Works under `prefix` only, which must be new.
+@MainActor func finder(_ base: S3Connection, bucket: String, prefix: String, folder: URL) async {
+    precondition(prefix.hasSuffix("/") && prefix.count > 1)
+    let saved = Mutex(base)
+    saved.withLock { ($0.bucket, $0.cluster, $0.showsInFinder, $0.allowsFinderChanges) = (bucket, "check", true, true) }
+    func file(_ name: String, _ text: String) throws -> URL {
+        let url = folder.appending(path: name)
+        try Data(text.utf8).write(to: url)
+        return url
+    }
+    do {
+        let service = try S3Service(base), top = String(prefix.dropLast())
+        let sync = FinderSync(store: try FinderStore(folder.appending(path: "finder-\(UUID().uuidString).sqlite"))) { [saved.withLock { $0 }] }
+        func text(_ key: String) async throws -> String? {
+            guard try await service.existing(bucket: bucket, key: prefix + key) != nil else { return nil }
+            let copy = folder.appending(path: "copy")
+            try await service.download(bucket: bucket, key: prefix + key, to: copy)
+            return try String(contentsOf: copy, encoding: .utf8)
+        }
+        func isKept(_ body: () async throws -> Void) async throws -> Bool { do { try await body() } catch FinderProblem.kept { return true }; return false }
+        func names(_ id: Int64) async throws -> [String] { try await sync.page(id).entries.map(\.shown).sorted() }
+
+        // Walks down to the prefix, and creates its folders on the way.
+        try await service.putEmpty(bucket: bucket, key: prefix)
+        var parent = try await sync.page(0).entries[0].id
+        for part in top.split(separator: "/") {
+            var page: String?, found: Entry?
+            repeat {
+                let (entries, next) = try await sync.page(parent, after: page)
+                found = found ?? entries.first { $0.name == part && $0.isFolder }
+                page = next
+            } while page != nil
+            guard let found else { throw Unexpected(description: "\(part) is not listed") }
+            parent = found.id
+        }
+        let root = parent
+        func create(_ name: String, _ content: String, in parent: Int64) async throws -> Entry {
+            guard let entry = try await sync.create(name, in: parent, isFolder: false, file: try file("new", content)) else { throw Unexpected(description: "nothing was stored") }
+            return entry
+        }
+
+        await check("Finder: create, and never replace an object") {
+            let made = try await create("a.txt", "one", in: root)
+            try expect(try await text("a.txt") == "one" && made.isWritable, "not stored")
+            let again = try await create("a.txt", "one", in: root)
+            try expect(again.id == made.id, "a repeated create made another item")
+            do { _ = try await create("a.txt", "two", in: root) } catch FinderProblem.collision(let entry) {
+                try expect(entry.id == made.id, "another item")
+                try expect(try await text("a.txt") == "one", "it was replaced")
+                return nil
+            }
+            throw Unexpected(description: "it was replaced")
+        }
+        await check("Finder: a new version keeps type, metadata and tags") {
+            let key = prefix + "typed.json", start = try file("typed", "{}")
+            try await service.upload(start, bucket: bucket, key: key, contentType: "application/x-special", metadata: ["owner": "team-a"])
+            try await service.setTags(["keep": "yes"], bucket: bucket, key: key)
+            try expect(try await sync.refresh(root), "the new object was not seen")
+            guard let entry = try await sync.page(root).entries.first(where: { $0.name == "typed.json" }) else { throw Unexpected(description: "not listed") }
+            let result = try await sync.modify(entry.id, base: entry.version, name: nil, parent: nil, contents: try file("new", "{\"n\": 1}"))
+            let object = try await service.head(bucket: bucket, key: key)
+            try expect(result.entry.id == entry.id && !result.fetch && result.entry.version != entry.version, "\(result)")
+            try expect(object.contentType == "application/x-special" && object.metadata["owner"] == "team-a", "\(object)")
+            try expect(try await service.tags(bucket: bucket, key: key) == ["keep": "yes"], "tags are lost")
+            return nil
+        }
+        await check("Finder: rename keeps contents, number, metadata and tags") {
+            guard let entry = try await sync.page(root).entries.first(where: { $0.name == "typed.json" }) else { throw Unexpected(description: "not listed") }
+            let moved = try await sync.modify(entry.id, base: entry.version, name: "š & <new>+1.json", parent: nil, contents: nil).entry
+            try expect(moved.id == entry.id && moved.name == "š & <new>+1.json", "\(moved)")
+            let object = try await service.head(bucket: bucket, key: prefix + moved.name)
+            try expect(object.metadata["owner"] == "team-a" && object.contentType == "application/x-special", "\(object)")
+            try expect(try await service.tags(bucket: bucket, key: prefix + moved.name) == ["keep": "yes"], "tags are lost")
+            try expect(try await text("typed.json") == nil, "the old object is there")
+            return nil
+        }
+        await check("Finder: two people change a file, and both versions stay") {
+            let entry = try await create("shared.txt", "start", in: root)
+            try await service.upload(try file("other", "theirs"), bucket: bucket, key: prefix + "shared.txt")
+            let result = try await sync.modify(entry.id, base: entry.version, name: nil, parent: nil, contents: try file("new", "mine"))
+            let both = [try await text("shared.txt"), try await text("shared (conflict).txt")]
+            try expect(result.fetch && both == ["theirs", "mine"], "\(both)")
+            return nil
+        }
+        await check("Finder: a delete spares a version the user did not see") {
+            let entry = try await create("seen.txt", "start", in: root)
+            try await service.upload(try file("other", "newer"), bucket: bucket, key: prefix + "seen.txt")
+            try expect(try await isKept { try await sync.delete(entry.id, base: entry.version, isRecursive: false) }, "it was deleted")
+            guard let now = try sync.store.entry(entry.id) else { throw Unexpected(description: "Finder lost it") }
+            try await sync.delete(entry.id, base: now.version, isRecursive: false)
+            try expect(try await text("seen.txt") == nil, "it is still there")
+            return nil
+        }
+        await check("Finder: rename and delete a folder") {
+            guard let one = try await sync.create("one", in: root, isFolder: true, file: nil) else { throw Unexpected(description: "no folder") }
+            guard let sub = try await sync.create("sub", in: one.id, isFolder: true, file: nil) else { throw Unexpected(description: "no folder") }
+            let inside = try await create("f.txt", "inside", in: sub.id)
+            _ = try await sync.modify(one.id, base: nil, name: "two", parent: nil, contents: nil)
+            try expect(try await text("two/sub/f.txt") == "inside", "not moved")
+            try expect(try await service.list(bucket: bucket, prefix: prefix + "one/").objects.isEmpty, "the old folder is there")
+            try expect(try sync.place(inside.id).key == prefix + "two/sub/f.txt", "the number points elsewhere")
+            do { try await sync.delete(one.id, base: nil, isRecursive: false); throw Unexpected(description: "a full folder was deleted") } catch FinderProblem.notEmpty {}
+            try await sync.delete(one.id, base: nil, isRecursive: true)
+            try expect(try await !names(root).contains("two"), "it is still there")
+            return nil
+        }
+        await check("Finder: changes on the server are found, also deletes") {
+            let entry = try await create("gone.txt", "x", in: root), start = try sync.store.change()
+            try expect(try await !sync.refresh(root), "a change without a change")
+            try await service.delete(bucket: bucket, key: prefix + "gone.txt")
+            try await service.upload(try file("other", "x"), bucket: bucket, key: prefix + "came.txt")
+            try expect(try await sync.refresh(root), "no change was found")
+            let changes = try sync.store.changes(after: start, limit: 100).changes
+            try expect(changes.contains { $0.id == entry.id && $0.entry == nil } && changes.contains { $0.entry?.name == "came.txt" }, "\(changes)")
+            return nil
+        }
+        await check("Finder: with the switch off, nothing can change") {
+            guard let entry = try await sync.page(root).entries.first(where: { $0.name == "came.txt" }) else { throw Unexpected(description: "not listed") }
+            saved.withLock { $0.allowsFinderChanges = false }
+            // Finder can ask before it hears of the switch.
+            for attempt in 0..<2 {
+                try expect(try await isKept { try await sync.delete(entry.id, base: entry.version, isRecursive: false) }, "deleted, \(attempt)")
+                do { _ = try await create("no.txt", "x", in: root); throw Unexpected(description: "created") } catch FinderProblem.readOnly {}
+                do { _ = try await sync.modify(entry.id, base: entry.version, name: "no", parent: nil, contents: nil); throw Unexpected(description: "renamed") } catch FinderProblem.readOnly {}
+                try expect(try await sync.refresh(0) == (attempt == 0), "the switch was not seen")
+            }
+            try expect(try await text("came.txt") == "x", "it changed")
+            return nil
+        }
+    } catch { await check("Finder: start") { throw error } }
+    await check("Finder: remove what was created") {
+        let service = try S3Service(base), found = FoundKeys()
+        try await service.listAll(bucket: bucket, prefix: prefix) { found.add($0.map(\.key)) }
+        precondition(found.all.allSatisfy { $0.hasPrefix(prefix) } && found.all.count < 100)
+        let failures = found.all.isEmpty ? [] : try await service.delete(bucket: bucket, keys: found.all)
+        try expect(failures.isEmpty, "\(failures.count) left")
+        return "\(found.all.count) objects"
+    }
+}
+
 /// Collects keys from a sendable closure.
 final class FoundKeys: Sendable {
     private let keys = Mutex<[String]>([])
     var all: [String] { keys.withLock { $0 } }
     func add(_ new: [String]) { keys.withLock { $0 += new } }
+}
+
+/// Removes what a failed run of the checks left in the test bucket, by the ID of the run.
+@MainActor func clean(_ path: String, _ context: String, _ run: String) async throws {
+    guard let id = UUID(uuidString: run) else { throw Unexpected(description: "not the ID of a run") }
+    let service = try await S3Service(testClaim(load(path, context))), prefix = "s3dev-check/\(id.uuidString.lowercased())/", found = FoundKeys()
+    await check("Remove what run \(id) left") {
+        try await service.listAll(bucket: testBucket, prefix: prefix) { found.add($0.map(\.key)) }
+        for key in found.all { print("      \(key)") }
+        for key in found.all { try await service.delete(bucket: testBucket, key: key) }
+        return "\(found.all.count) objects"
+    }
 }
 
 /// Finds the allowed claim by discovery, and reads only its Secret.
@@ -435,6 +602,8 @@ final class Entries: @unchecked Sendable {
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: folder) }
     await changes(demo, bucket: "empty", prefix: "check/", folder: folder)
+    await finder(S3Connection(name: "finder", endpoint: URL(string: "http://localhost:\(port)")!, accessKey: "demo", secretKey: "not-a-real-secret"),
+                 bucket: "empty", prefix: "finder/", folder: folder)
     let batches = entries.all.filter { $0.call.operation == "DeleteObjects" }
     await check("Delete in one request really is one") {
         try expect(batches.map(\.status) == [200], "\(batches.map(\.status))")
@@ -553,9 +722,10 @@ case ("find", 2):
 case ("discover", 3): try await discover(arguments[1], arguments[2])
 case ("discover-local", 3): try await discoverLocal(Int(arguments[1])!, arguments[2])
 case ("browse", 2): try await browse(Int(arguments[1])!)
+case ("s3-clean", 4): try await clean(arguments[1], arguments[2], arguments[3])
 case ("s3", 3): try await s3(arguments[1], arguments[2])
 default:
-    print("usage: Checks local DIR PORT | cluster KUBECONFIG CONTEXT OC SCRIPT | s3 KUBECONFIG CONTEXT | browse PORT | discover KUBECONFIG CONTEXT | discover-local PORT REQUESTS | find FOLDER")
+    print("usage: Checks local DIR PORT | cluster KUBECONFIG CONTEXT OC SCRIPT | s3 KUBECONFIG CONTEXT | s3-clean KUBECONFIG CONTEXT RUN | browse PORT | discover KUBECONFIG CONTEXT | discover-local PORT REQUESTS | find FOLDER")
     exit(2)
 }
 print(failures == 0 ? "All passed" : "\(failures) failed")
