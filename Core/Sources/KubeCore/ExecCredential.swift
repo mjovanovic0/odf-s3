@@ -1,8 +1,8 @@
 import Foundation
 
 /// Runs a kubeconfig's credential command and reads the `ExecCredential` it prints.
-enum ExecCredential {
-    enum Failure: Error, Equatable {
+public enum ExecCredential {
+    public enum Failure: Error, Equatable {
         /// The user hasn't allowed this command to run.
         case notAllowed
         case notFound(String)

@@ -31,6 +31,7 @@ struct BrowserCommands: Commands {
 
     var body: some Commands {
         CommandGroup(after: .newItem) {
+            Button("Add OpenShift Cluster…") { browser?.sheet = .addCluster }.disabled(browser == nil)
             Button("New S3 Connection") { browser?.sheet = .newConnection }.keyboardShortcut("n", modifiers: [.command, .shift]).disabled(browser == nil)
             Divider()
             Button("Open Bucket by Name…") { browser?.sheet = .openBucket }.disabled(browser?.connection == nil || browser?.connection?.bucket != nil)
@@ -56,10 +57,14 @@ struct BrowserCommands: Commands {
 ///
 /// `--demo PORT` uses made-up connections. `--show CONNECTION [BUCKET [PREFIX]]`, `--select KEY`, `--filter TEXT`, `--preview`,
 /// `--panels`, `--sheet NAME`, `--settings TAB`, `--dark`, `--key CODE [command]`, `--download FOLDER`, `--more`, `--end` and `--accept` open a state directly.
+/// `--sheet addCluster --contexts NAME... --connect`, then `--keep` with `--choose ID...`, `--allow` or `--add`, go through adding a cluster.
 /// With `--control FILE`, options written to that file are carried out while the app runs.
 @MainActor enum DemoScript {
     private static let start = ProcessInfo.processInfo.environment["ODF_S3_DEMO"] ?? ""
     static var port: Int? { Options(start)["--demo"]?.first.flatMap(Int.init) }
+
+    static var kubeconfig: String? { Options(start)["--kubeconfig"]?.first }
+    static weak var adding: AddClusterModel?
 
     struct Options {
         private var values: [String: [String]] = [:]
@@ -124,11 +129,31 @@ struct BrowserCommands: Commands {
         }
         if options["--more"] != nil { browser.loadMore() }
         if options["--preview"] != nil { browser.preview() }
-        browser.sheet = options["--sheet"]?.first.flatMap(BrowserModel.Sheet.init)
+        if options["--keep"] == nil { browser.sheet = options["--sheet"]?.first.flatMap(BrowserModel.Sheet.init) }
         if let tab = options["--settings"]?.first {
-            browser.app.settingsTab = tab == "connections" ? .connections : .general
+            browser.app.settingsTab = ["connections": .connections, "clusters": .clusters][tab] ?? .general
             browser.app.editedConnection = browser.connectionID
             openSettings()
+        }
+        if let contexts = options["--contexts"] {
+            try? await Task.sleep(for: .milliseconds(400))
+            adding?.chosen = Set(contexts)
+            if options["--connect"] != nil { adding?.connect() }
+        }
+        if let choices = options["--choose"] { adding?.search?.chosen = Set(choices) }
+        if options["--allow"] != nil, let session = adding?.search?.session {
+            if case .certificate(let problem) = session.phase { session.accept(problem, always: true) } else { session.allowCommand() }
+        }
+        if options["--add"] != nil, let search = adding?.search, let first = await search.add(), adding?.next(added: first) == false {
+            browser.sheet = nil
+            browser.open(first)
+        }
+        if options["--save-cluster"] != nil, let search = adding?.search { search.saveCluster() }
+        if let name = options["--rename"]?.first, let cluster = browser.app.clusters.first { try? browser.app.rename(cluster, to: name) }
+        if let keep = options["--remove"]?.first, let cluster = browser.app.clusters.first { try? browser.app.remove(cluster, keepingConnections: keep == "keep") }
+        if options["--spoil"] != nil, var connection = browser.connection {
+            connection.accessKey = "wrong"
+            try? browser.app.save(connection)
         }
         if let key = options["--key"], let code = key.first.flatMap(UInt16.init) {
             let window = NSApp.windows.first { $0 is NSPanel && $0.isVisible && $0.title != "" } ?? NSApp.mainWindow ?? NSApp.windows.first { $0.isVisible }

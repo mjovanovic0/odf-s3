@@ -1,5 +1,22 @@
 import Foundation
 
+/// The Secret that holds a connection's keys.
+public struct ClusterSource: Codable, Sendable, Equatable {
+    /// The saved cluster.
+    public var clusterID: String
+    /// What it was found as, such as "claim/team-a/reports". Unique on its cluster.
+    public var item: String
+    public var secret: String
+    public var namespace: String
+
+    public init(clusterID: String, item: String, secret: String, namespace: String) {
+        self.clusterID = clusterID
+        self.item = item
+        self.secret = secret
+        self.namespace = namespace
+    }
+}
+
 /// A saved S3 connection. The whole value, keys included, is stored in the Keychain.
 public struct S3Connection: Codable, Identifiable, Sendable, Equatable {
     public var id: String
@@ -17,6 +34,10 @@ public struct S3Connection: Codable, Identifiable, Sendable, Equatable {
     public var acceptedCertificates: [String: String]
     /// Buckets the user opened by name, for keys that can't list buckets.
     public var openedBuckets: [String]?
+    /// Where on a cluster the keys came from, so they can be fetched again.
+    public var source: ClusterSource?
+    /// Nil for connections saved before there was a choice.
+    public var showsInFinder: Bool?
 
     public init(id: String = UUID().uuidString, name: String, cluster: String? = nil, endpoint: URL,
                 region: String = "us-east-1", accessKey: String, secretKey: String, bucket: String? = nil,
@@ -32,6 +53,9 @@ public struct S3Connection: Codable, Identifiable, Sendable, Equatable {
         self.usesPathStyle = usesPathStyle
         self.acceptedCertificates = acceptedCertificates
     }
+
+    /// Milestone 0 put its one connection in Finder without a switch, so that one stays there.
+    public var isInFinder: Bool { showsInFinder ?? (cluster != nil && source == nil) }
 
     public var host: String { endpoint.host() ?? "" }
     public var port: Int { endpoint.port ?? (endpoint.scheme == "http" ? 80 : 443) }

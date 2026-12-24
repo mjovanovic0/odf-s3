@@ -1,12 +1,19 @@
 import Foundation
 import S3Core
 
-/// Reads from one cluster. It can only send GET, so it can't change anything there.
+/// Reads from one cluster. It can't change anything there: it sends GET, and one kind of POST that only asks
+/// what the user may do, as `oc auth can-i` does. Kubernetes stores nothing for that question.
 public final class KubeClient: Sendable {
     public struct StatusError: Error, Equatable {
         public var code: Int
         public var reason: String?
         public var message: String?
+
+        public init(code: Int, reason: String? = nil, message: String? = nil) {
+            self.code = code
+            self.reason = reason
+            self.message = message
+        }
     }
 
     private struct Status: Decodable { var reason: String?; var message: String? }
@@ -45,11 +52,52 @@ public final class KubeClient: Sendable {
     }
 
     public func get<Value: Decodable>(_ path: String, query: [URLQueryItem] = [], as type: Value.Type = Value.self) async throws -> Value {
-        var request = URLRequest(url: server.appending(path: path).appending(queryItems: query))
+        try await send(URLRequest(url: server.appending(path: path).appending(queryItems: query)))
+    }
+
+    /// Every item of a list, page by page.
+    func list<Item: Decodable>(_ path: String, of type: Item.Type = Item.self) async throws -> [Item] {
+        var found: [Item] = [], token = ""
+        repeat {
+            var query = [URLQueryItem(name: "limit", value: "500")]
+            if !token.isEmpty { query.append(URLQueryItem(name: "continue", value: token)) }
+            let page: ListPage<Item> = try await get(path, query: query)
+            found += page.items ?? []
+            token = page.metadata?.continue ?? ""
+        } while !token.isEmpty
+        return found
+    }
+
+    /// The same question as `oc auth can-i`.
+    func isAllowed(_ permission: Permission) async throws -> Bool {
+        struct Review: Encodable {
+            struct Spec: Encodable {
+                struct Attributes: Encodable { var verb: String, group: String, resource: String, namespace: String?, name: String? }
+                var resourceAttributes: Attributes
+            }
+            var apiVersion = "authorization.k8s.io/v1", kind = "SelfSubjectAccessReview"
+            var spec: Spec
+        }
+        // Kubernetes leaves empty fields out when it repeats the question, so only the answer is read.
+        struct Answer: Decodable {
+            struct Status: Decodable { var allowed: Bool? }
+            var status: Status?
+        }
+        var request = URLRequest(url: server.appending(path: "apis/authorization.k8s.io/v1/selfsubjectaccessreviews"))
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try JSONEncoder().encode(Review(spec: .init(resourceAttributes: .init(
+            verb: permission.verb, group: permission.group, resource: permission.resource, namespace: permission.namespace, name: permission.name))))
+        let answer: Answer = try await send(request)
+        return answer.status?.allowed ?? false
+    }
+
+    private func send<Value: Decodable>(_ request: URLRequest) async throws -> Value {
+        var request = request
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         if let authorization { request.setValue(authorization, forHTTPHeaderField: "Authorization") }
         let (data, response) = try await transport.send(request)
-        guard response.statusCode == 200 else {
+        guard (200...201).contains(response.statusCode) else {
             let status = try? JSONDecoder().decode(Status.self, from: data)
             throw StatusError(code: response.statusCode, reason: status?.reason, message: status?.message)
         }
@@ -57,39 +105,8 @@ public final class KubeClient: Sendable {
     }
 }
 
-/// Reads the connection details of one object bucket claim.
-public struct BucketClaim: Sendable {
-    public var bucket: String
-    public var accessKey: String
-    public var secretKey: String
-    public var endpoint: URL
-
-    private struct Secret: Decodable { var data: [String: Data] }
-    private struct ConfigMap: Decodable { var data: [String: String] }
-    private struct Route: Decodable {
-        struct Spec: Decodable { var host: String }
-        var spec: Spec
-    }
-
-    public enum Failure: Error { case incomplete }
-
-    /// Milestone 0 shortcut: takes MCG's `s3` Route by name. Route mapping comes with milestone 2.
-    public init(named name: String, namespace: String, on client: KubeClient) async throws {
-        let map: ConfigMap = try await client.get("api/v1/namespaces/\(namespace)/configmaps/\(name)")
-        let route: Route = try await client.get("apis/route.openshift.io/v1/namespaces/openshift-storage/routes/s3")
-        let secret: Secret = try await client.get("api/v1/namespaces/\(namespace)/secrets/\(name)")
-        guard let bucket = map.data["BUCKET_NAME"], let access = secret.data["AWS_ACCESS_KEY_ID"],
-              let key = secret.data["AWS_SECRET_ACCESS_KEY"], let endpoint = URL(string: "https://\(route.spec.host)") else {
-            throw Failure.incomplete
-        }
-        self.bucket = bucket
-        accessKey = String(decoding: access, as: UTF8.self)
-        secretKey = String(decoding: key, as: UTF8.self)
-        self.endpoint = endpoint
-    }
-}
-
-extension BucketClaim: CustomStringConvertible, CustomReflectable {
-    public var description: String { "BucketClaim(\(bucket), keys hidden)" }
-    public var customMirror: Mirror { Mirror(self, children: ["bucket": bucket]) }
+private struct ListPage<Item: Decodable>: Decodable {
+    struct Metadata: Decodable { var `continue`: String? }
+    var metadata: Metadata?
+    var items: [Item]?
 }

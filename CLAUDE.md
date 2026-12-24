@@ -44,9 +44,10 @@ The three cores are modules of one package, `Core`, so the AWS SDK is built once
 | Command | Does |
 | --- | --- |
 | `Scripts/build.sh` | Generates the Xcode project and builds the app |
-| `Scripts/demo.sh` | Runs the app against a stand-in S3 server with made-up data, without the Keychain |
+| `Scripts/demo.sh` | Runs the app against a stand-in S3 server and OpenShift API with made-up data, without the Keychain |
 | `cd Core && swift test` | Unit tests |
-| `Core/Scripts/check-browse.sh`, `check-local.sh` | Checks against local servers. Run `swift build` in `Core` first. |
+| `Core/Scripts/check-browse.sh`, `check-discovery.sh`, `check-local.sh` | Checks against local servers. Run `swift build` in `Core` first. |
+| `Core/.build/debug/Checks discover KUBECONFIG CONTEXT` | Discovery on a real cluster, reading only the agreed Secret |
 | `Core/.build/debug/Checks s3 KUBECONFIG CONTEXT` | Checks against the agreed test bucket |
 
 ## Look and feel

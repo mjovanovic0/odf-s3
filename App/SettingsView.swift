@@ -9,6 +9,7 @@ struct SettingsView: View {
         TabView(selection: $app.settingsTab) {
             Tab("General", systemImage: "switch.2", value: AppModel.SettingsTab.general) { GeneralSettings() }
             Tab("Connections", systemImage: "link", value: AppModel.SettingsTab.connections) { ConnectionSettings() }
+            Tab("Clusters", systemImage: "cube", value: AppModel.SettingsTab.clusters) { ClusterSettings() }
         }
         .frame(width: 700, height: 460)
     }
@@ -92,6 +93,7 @@ private struct ConnectionEditor: View {
     @State private var draft: ConnectionDraft
     @State private var test = ConnectionTest()
     @State private var problem: String?
+    @State private var isRefreshing = false
 
     init(connection: S3Connection) {
         self.connection = connection
@@ -108,6 +110,9 @@ private struct ConnectionEditor: View {
                 if let note = draft.endpointProblem { Text(note).foregroundStyle(.orange) }
                 TextField("Access key", text: $draft.accessKey)
                 SecureField("Secret key", text: $draft.secretKey)
+                if let cluster = app.source(of: connection) {
+                    LabeledContent("") { Button("Refresh keys from \(cluster.name)") { isRefreshing = true } }
+                }
                 TextField("Region", text: $draft.region)
                 TextField("Bucket", text: $draft.bucket, prompt: Text("All buckets"))
                 Picker("Addressing", selection: $draft.usesPathStyle) {
@@ -133,6 +138,9 @@ private struct ConnectionEditor: View {
             if ConnectionDraft(old) != ConnectionDraft(new) { draft = ConnectionDraft(new) }
         }
         .onDisappear { test.reset() }
+        .sheet(isPresented: $isRefreshing) {
+            if let cluster = app.source(of: connection) { RefreshKeysSheet(connection: connection, cluster: cluster, app: app) }
+        }
         .certificateSheet(test, accepted: app.certificates(connection)) {
             attempt {
                 // A test must not save the rest of the draft, only what was just accepted.

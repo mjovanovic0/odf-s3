@@ -75,7 +75,8 @@ public struct RequestLogEntry: Sendable, Identifiable, Equatable {
         }
     }
 
-    static func quoted(_ word: String) -> String {
+    /// For a shell.
+    public static func quoted(_ word: String) -> String {
         let plain = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_./:=,@%+")
         if !word.isEmpty, word.unicodeScalars.allSatisfy(plain.contains) { return word }
         return "'" + word.replacingOccurrences(of: "'", with: "'\\''") + "'"

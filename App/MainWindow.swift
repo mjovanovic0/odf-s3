@@ -29,6 +29,8 @@ struct MainWindow: View {
         .sheet(item: $browser.sheet) { sheet in
             switch sheet {
             case .newConnection: ConnectionSheet { browser.open($0) }
+            case .addCluster: AddClusterSheet(app: app, newConnection: { browser.sheet = .newConnection }) { browser.open($0) }
+            case .refreshKeys: if let connection = browser.connection, let cluster = app.source(of: connection) { RefreshKeysSheet(connection: connection, cluster: cluster, app: app) }
             case .openBucket: NameSheet(title: "Open bucket by name", label: "Bucket", hint: "It stays in the list for this connection.") { browser.openBucket(named: $0) }
             case .openObject:
                 NameSheet(title: "Open object by key", label: "Key", hint: "The full key, such as releases/2026/manifest.json.") {
@@ -67,7 +69,15 @@ struct Sidebar: View {
                             }
                         }
                         .help("\(connection.bucket.map { "One bucket: \($0)" } ?? "All buckets these keys can open")\n\(connection.endpoint.absoluteString)")
-                        .contextMenu { Button("Edit connection") { edit(connection.id) } }
+                        .contextMenu {
+                            Button("Edit connection") { edit(connection.id) }
+                            if let cluster = app.source(of: connection) {
+                                Button("Refresh keys from \(cluster.name)") {
+                                    browser.open(connection.id)
+                                    browser.sheet = .refreshKeys
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -75,6 +85,7 @@ struct Sidebar: View {
         .safeAreaInset(edge: .bottom, spacing: 0) {
             HStack {
                 Menu {
+                    Button("Add OpenShift cluster") { browser.sheet = .addCluster }
                     Button("New S3 connection") { browser.sheet = .newConnection }
                     Divider()
                     Button("Manage connections") { edit(browser.connectionID) }
@@ -132,7 +143,7 @@ struct BrowserView: View {
                 if let problem = error as? CertificateProblem {
                     CertificateView(problem) { browser.cancelLoading() } accept: { browser.accept($0, always: $1) }
                 } else {
-                    ErrorView(error, connection: connection) { perform($0, connection) }
+                    ErrorView(error, connection: connection, cluster: app.source(of: connection)?.name) { perform($0, connection) }
                 }
             } else if case .loaded = browser.phase, browser.rows.isEmpty, !browser.hasMore {
                 empty(connection)
@@ -142,8 +153,9 @@ struct BrowserView: View {
         } else if let problem = app.storeProblem {
             StateView(title: "Can’t read the saved connections", text: problem) { EmptyView() }
         } else if app.connections.isEmpty {
-            StateView(title: "Connect to your first S3 server", text: "Enter the details of any S3 server.") {
-                Button("New S3 connection") { browser.sheet = .newConnection }.keyboardShortcut(.defaultAction)
+            StateView(title: "Connect to your first S3 server", text: "Use a kubeconfig to find the buckets on an OpenShift cluster, or enter the details of any S3 server.") {
+                Button("Add OpenShift cluster") { browser.sheet = .addCluster }.keyboardShortcut(.defaultAction)
+                Button("New S3 connection") { browser.sheet = .newConnection }
             }
         } else {
             StateView(title: "No connection selected", text: "Choose one in the sidebar.") { EmptyView() }
@@ -218,6 +230,7 @@ struct BrowserView: View {
     private func perform(_ action: Explanation.Action, _ connection: S3Connection) {
         switch action {
         case .tryAgain: browser.load()
+        case .refreshKeys: browser.sheet = .refreshKeys
         case .editConnection:
             app.settingsTab = .connections
             app.editedConnection = connection.id

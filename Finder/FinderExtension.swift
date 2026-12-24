@@ -103,7 +103,7 @@ struct Source: Sendable {
 
     func connections() throws -> [S3Connection] {
         let group = Bundle.main.object(forInfoDictionaryKey: "KeychainGroup") as? String ?? ""
-        return try ConnectionStore(accessGroup: group).all().filter { $0.cluster == cluster }
+        return try ConnectionStore(accessGroup: group).all().filter { $0.cluster == cluster && $0.isInFinder }
     }
 
     func service(_ path: ItemPath) throws -> S3Service {

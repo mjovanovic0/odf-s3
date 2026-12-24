@@ -10,6 +10,19 @@ public struct Kubeconfig: Sendable {
         public var namespace: String?
     }
 
+    public struct ClusterChoice: Sendable, Equatable, Identifiable {
+        public var context: String
+        public var server: String
+        public var user: String
+        public var id: String { context }
+
+        /// "cluster-a" for https://api.cluster-a.example.com:6443, otherwise the context's own name.
+        public var suggestedName: String {
+            let labels = (URL(string: server)?.host() ?? "").split(separator: ".")
+            return labels.count > 2 && labels[0] == "api" ? String(labels[1]) : context
+        }
+    }
+
     public struct Cluster: Sendable {
         public var server: URL
         public var authority: Data?
@@ -117,6 +130,23 @@ public struct Kubeconfig: Sendable {
         if user.authProvider != nil { throw Failure.unsupported("auth-provider") }
         return .none
     }
+
+    /// Contexts worth choosing between. `oc` adds one per project, so those with the same server and user are one,
+    /// shown by the current context if it is among them.
+    public var clusterChoices: [ClusterChoice] {
+        var found: [ClusterChoice] = []
+        for context in contexts.filter({ $0.name == currentContext }) + contexts {
+            let server = clusters[context.cluster]?.server ?? "", user = Self.userName(context.user)
+            if !found.contains(where: { $0.server == server && $0.user == user }) {
+                found.append(ClusterChoice(context: context.name, server: server, user: user))
+            }
+        }
+        let order = Dictionary(contexts.enumerated().map { ($1.name, $0) }) { first, _ in first }
+        return found.sorted { order[$0.context, default: 0] < order[$1.context, default: 0] }
+    }
+
+    /// `oc login` names users like "jdoe/api-cluster-a-example-com:6443".
+    static func userName(_ name: String) -> String { name.split(separator: "/").first.map(String.init) ?? name }
 
     private func value(_ base64: String?, file: String?, field: String) throws -> Data? {
         if let base64, !base64.isEmpty {

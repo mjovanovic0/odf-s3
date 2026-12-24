@@ -3,7 +3,7 @@ import SwiftUI
 
 /// What happened, why, and what the user can do, for any error.
 struct Explanation {
-    enum Action { case tryAgain, editConnection, openBucket, openObject, copyDetails, dateSettings }
+    enum Action { case tryAgain, refreshKeys, editConnection, openBucket, openObject, copyDetails, dateSettings }
 
     var title: String
     var text: String
@@ -11,7 +11,8 @@ struct Explanation {
     var report: String?
     var actions: [Action]
 
-    init(_ error: any Error, connection: S3Connection) {
+    /// - Parameter cluster: where the keys can be fetched again, if they came from one.
+    init(_ error: any Error, connection: S3Connection, cluster: String? = nil) {
         guard let problem = error as? S3Problem else {
             if error is CancellationError {
                 (title, text, actions) = ("Cancelled", "The request was stopped before the server answered.", [.tryAgain])
@@ -40,7 +41,8 @@ struct Explanation {
         case .keysRejected:
             title = "The server didn’t accept these keys"
             text = "The access key or the secret key is wrong, or was replaced on the server."
-            actions = [.editConnection, .tryAgain, .copyDetails]
+                + (cluster.map { " The keys came from \($0), which may have new ones." } ?? "")
+            actions = (cluster == nil ? [] : [.refreshKeys]) + [.editConnection, .tryAgain, .copyDetails]
         case .clockDiffers:
             title = "This Mac’s clock doesn’t match the server’s"
             text = "S3 refuses requests when the clocks are more than about 15 minutes apart. If this Mac’s time is right, the server’s is wrong."
@@ -137,8 +139,8 @@ struct ErrorView: View {
     let explanation: Explanation
     let perform: (Explanation.Action) -> Void
 
-    init(_ error: any Error, connection: S3Connection, perform: @escaping (Explanation.Action) -> Void) {
-        explanation = Explanation(error, connection: connection)
+    init(_ error: any Error, connection: S3Connection, cluster: String? = nil, perform: @escaping (Explanation.Action) -> Void) {
+        explanation = Explanation(error, connection: connection, cluster: cluster)
         self.perform = perform
     }
 
@@ -156,6 +158,7 @@ struct ErrorView: View {
     private func label(_ action: Explanation.Action) -> String {
         switch action {
         case .tryAgain: "Try again"
+        case .refreshKeys: "Refresh from cluster"
         case .editConnection: "Edit connection"
         case .openBucket: "Open bucket by name"
         case .openObject: "Open object by key"
@@ -167,12 +170,14 @@ struct ErrorView: View {
 
 struct CertificateView: View {
     let original: CertificateProblem
+    let notSent: String
     let cancel: () -> Void
     let accept: (_ problem: CertificateProblem, _ always: Bool) -> Void
     @State private var isReviewing = false
 
-    init(_ problem: CertificateProblem, cancel: @escaping () -> Void, accept: @escaping (CertificateProblem, Bool) -> Void) {
+    init(_ problem: CertificateProblem, notSent: String = "Your keys have not been sent.", cancel: @escaping () -> Void, accept: @escaping (CertificateProblem, Bool) -> Void) {
         original = problem
+        self.notSent = notSent
         self.cancel = cancel
         self.accept = accept
     }
@@ -244,7 +249,7 @@ struct CertificateView: View {
             case .wrongHost: parts.append("It was issued for \(names), not for \(problem.host).")
             }
         }
-        return (parts + ["Your keys have not been sent."]).joined(separator: " ")
+        return (parts + [notSent]).joined(separator: " ")
     }
 
     private func line(_ label: String, _ value: String, isBad: Bool = false, isCode: Bool = false) -> some View {

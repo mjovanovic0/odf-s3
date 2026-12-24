@@ -8,7 +8,7 @@ public struct S3Problem: Error, Equatable, Sendable {
     public enum Unreachable: Equatable, Sendable {
         case unknownHost, refused, timedOut, offline, noTLS, dropped, other(String)
 
-        init(_ error: URLError) {
+        public init(_ error: URLError) {
             self = switch error.code {
             case .cannotFindHost, .dnsLookupFailed: .unknownHost
             case .cannotConnectToHost: .refused

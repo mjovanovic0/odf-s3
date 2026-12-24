@@ -1,4 +1,6 @@
+import CryptoKit
 import FileProvider
+import KubeCore
 import Observation
 import S3Core
 import SwiftUI
@@ -6,7 +8,7 @@ import SwiftUI
 /// What all windows share: saved connections, their S3 clients, the request log and transfers.
 @MainActor @Observable
 final class AppModel {
-    enum SettingsTab { case general, connections }
+    enum SettingsTab { case general, connections, clusters }
 
     private(set) var connections: [S3Connection] = []
     private(set) var storeProblem: String?
@@ -14,6 +16,8 @@ final class AppModel {
     var settingsTab = SettingsTab.general
     /// The connection shown in Settings.
     var editedConnection: S3Connection.ID?
+    private(set) var clusters: [SavedCluster] = []
+    var editedCluster: SavedCluster.ID?
     let transfers = Transfers()
 
     @ObservationIgnored private let store: any ConnectionStoring
@@ -24,6 +28,7 @@ final class AppModel {
 
     init(store: any ConnectionStoring) {
         self.store = store
+        clusters = store.clusters
         reload()
     }
 
@@ -57,13 +62,65 @@ final class AppModel {
         accepted[connection.id] = nil
         reload()
         // A location in Finder without any connection left would only show errors.
-        if let cluster = connection.cluster, !connections.contains(where: { $0.cluster == cluster }), store is ConnectionStore {
-            Task {
-                for domain in (try? await NSFileProviderManager.domains()) ?? [] where domain.identifier.rawValue == cluster {
-                    try? await NSFileProviderManager.remove(domain)
-                }
+        if let cluster = connection.cluster, !connections.contains(where: { $0.cluster == cluster }) { moveFinderLocation(from: cluster, to: nil) }
+    }
+
+    private func moveFinderLocation(from old: String, to new: String?) {
+        guard store is ConnectionStore else { return }
+        Task {
+            for domain in (try? await NSFileProviderManager.domains()) ?? [] where domain.identifier.rawValue == old {
+                try? await NSFileProviderManager.remove(domain)
+                guard let new else { continue }
+                let moved = NSFileProviderDomain(identifier: .init(new), displayName: new)
+                moved.supportsSyncingTrash = false
+                try? await NSFileProviderManager.add(moved)
             }
         }
+    }
+
+    // MARK: Clusters
+
+    func cluster(_ id: SavedCluster.ID?) -> SavedCluster? { clusters.first { $0.id == id } }
+    func connections(of cluster: SavedCluster) -> [S3Connection] { connections.filter { $0.source?.clusterID == cluster.id } }
+
+    /// The cluster this connection's keys can be fetched from again.
+    func source(of connection: S3Connection) -> SavedCluster? { cluster(connection.source?.clusterID) }
+
+    func isAdded(_ choice: Kubeconfig.ClusterChoice) -> Bool { clusters.contains { $0.server == choice.server && $0.user == choice.user } }
+
+    func save(_ cluster: SavedCluster) {
+        if let index = clusters.firstIndex(where: { $0.id == cluster.id }) { clusters[index] = cluster } else { clusters.append(cluster) }
+        clusters.sort { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        store.clusters = clusters
+    }
+
+    func isNameFree(_ name: String, for id: SavedCluster.ID) -> Bool { !clusters.contains { $0.id != id && $0.name == name } && name != "Other" && !name.isEmpty }
+
+    func freeName(_ choice: Kubeconfig.ClusterChoice) -> String {
+        let name = choice.suggestedName, taken = Set(clusters.map(\.name))
+        if !taken.contains(name) { return name }
+        let withUser = "\(name), \(choice.user)"
+        return taken.contains(withUser) ? "\(withUser) \(clusters.count + 1)" : withUser
+    }
+
+    func rename(_ cluster: SavedCluster, to name: String) throws {
+        guard isNameFree(name, for: cluster.id), name != cluster.name else { return }
+        for var connection in connections where connection.source?.clusterID == cluster.id || connection.cluster == cluster.name {
+            connection.cluster = name
+            try store.save(connection)
+        }
+        var renamed = cluster
+        renamed.name = name
+        save(renamed)
+        reload()
+        moveFinderLocation(from: cluster.name, to: name)
+    }
+
+    /// Changes neither the kubeconfig nor the cluster.
+    func remove(_ cluster: SavedCluster, keepingConnections: Bool) throws {
+        if !keepingConnections { for connection in connections(of: cluster) { try remove(connection) } }
+        clusters.removeAll { $0.id == cluster.id }
+        store.clusters = clusters
     }
 
     // MARK: S3
@@ -138,15 +195,45 @@ protocol ConnectionStoring {
     func all() throws -> [S3Connection]
     func save(_ connection: S3Connection) throws
     func remove(id: String) throws
+    var clusters: [SavedCluster] { get nonmutating set }
 }
 
-extension ConnectionStore: ConnectionStoring {}
+/// Clusters hold no secrets, so they live in the app's preferences.
+extension ConnectionStore: ConnectionStoring {
+    var clusters: [SavedCluster] {
+        get { UserDefaults.standard.data(forKey: "clusters").flatMap { try? JSONDecoder().decode([SavedCluster].self, from: $0) } ?? [] }
+        nonmutating set { UserDefaults.standard.set(try? JSONEncoder().encode(newValue), forKey: "clusters") }
+    }
+}
+
+/// Where to find a cluster again. Holds the place of the kubeconfig, never anything secret from it.
+struct SavedCluster: Codable, Identifiable, Equatable {
+    var id = UUID().uuidString
+    var name: String
+    var kubeconfig: String
+    var context: String
+    var server: String
+    var user: String
+    var acceptedCertificates: [String: String] = [:]
+    /// Fingerprint of the credential command the user allowed. A changed command is asked about again.
+    var allowedCommand: String?
+    var lastSearched: Date?
+    var foundCount: Int?
+
+    var shownPath: String { (kubeconfig as NSString).abbreviatingWithTildeInPath }
+
+    static func fingerprint(_ command: Kubeconfig.ExecCommand) -> String {
+        let parts = [command.command] + command.arguments + command.environment.sorted { $0.key < $1.key }.flatMap { [$0.key, $0.value] }
+        return SHA256.hash(data: Data(parts.joined(separator: "\0").utf8)).map { String(format: "%02x", $0) }.joined()
+    }
+}
 
 #if DEBUG
 /// Made-up connections to `Core/Scripts/fake_s3.py`, kept out of the Keychain. See `Scripts/demo.sh`.
 /// The port after the given one serves the same over TLS.
 final class DemoStore: ConnectionStoring {
     private var connections: [String: S3Connection] = [:]
+    var clusters: [SavedCluster] = []
 
     init(port: Int) {
         guard port > 0 else { return }

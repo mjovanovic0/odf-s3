@@ -18,7 +18,7 @@ struct Row: Identifiable, Equatable {
 @MainActor @Observable
 final class BrowserModel {
     enum Phase { case idle, loading, loaded, failed(any Error) }
-    enum Sheet: String, Identifiable { case newConnection, openBucket, openObject; var id: String { rawValue } }
+    enum Sheet: String, Identifiable { case newConnection, addCluster, refreshKeys, openBucket, openObject; var id: String { rawValue } }
 
     let app: AppModel
     private(set) var connectionID: S3Connection.ID?

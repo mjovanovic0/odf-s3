@@ -151,10 +151,7 @@ func load(_ path: String, _ context: String) async throws -> KubeClient {
 let testBucket = "odf-s3-test"
 
 @MainActor func s3(_ path: String, _ context: String) async throws {
-    let claim = try await BucketClaim(named: testBucket, namespace: "openshift-storage", on: load(path, context))
-    guard claim.bucket == testBucket else { throw Unexpected(description: "the claim names another bucket") }
-    let connection = S3Connection(name: testBucket, endpoint: claim.endpoint, accessKey: claim.accessKey,
-                                  secretKey: claim.secretKey, bucket: claim.bucket)
+    let connection = try await testClaim(load(path, context))
     let service = try S3Service(connection)
     let prefix = "s3dev-check/\(UUID().uuidString.lowercased())/"
     let folder = FileManager.default.temporaryDirectory.appending(path: "odf-s3-\(UUID().uuidString)")
@@ -213,6 +210,93 @@ let testBucket = "odf-s3-test"
         let left = try await service.list(bucket: testBucket, prefix: prefix)
         try expect(left.folders.isEmpty && left.objects.isEmpty, "\(left.objects.count) objects left under \(prefix)")
         return "\(created.count) objects"
+    }
+}
+
+/// Finds the allowed claim by discovery, and reads only its Secret.
+@MainActor func testClaim(_ client: KubeClient) async throws -> S3Connection {
+    let report = try await Discovery(client).run()
+    guard let found = report.connections.first(where: { $0.id == "claim/openshift-storage/\(testBucket)" }), found.bucket == testBucket,
+          let host = found.host, case .known(let endpoint) = report.endpoints[host] else { throw Unexpected(description: "the test claim wasn't found") }
+    let keys = try await Discovery.keys(secret: found.secret, namespace: found.namespace, on: client)
+    return S3Connection(name: testBucket, endpoint: endpoint, accessKey: keys.access, secretKey: keys.secret, bucket: testBucket)
+}
+
+/// Discovery on a real cluster. Reads no Secret except the allowed one.
+@MainActor func discover(_ path: String, _ context: String) async throws {
+    let client = try await load(path, context)
+    await check("Discovery") {
+        let start = ContinuousClock.now, report = try await Discovery(client).run()
+        for found in report.connections { print("      \(found.id) \(found.bucket == nil ? "all buckets" : "one bucket") \(found.isRGW ? "RGW" : "MCG") \(found.state)") }
+        for (host, endpoint) in report.endpoints { print("      \(host) -> \(endpoint)") }
+        try expect(!report.connections.contains { $0.name.contains("noobaa-ceph") }, "a system user is listed")
+        return "as \(report.user), ODF \(report.version ?? "?"), \(report.connections.count) found in \(start.duration(to: .now))"
+    }
+    await check("Keys of the test claim open its bucket through the Route") {
+        let connection = try await testClaim(client)
+        let page = try await S3Service(connection).list(bucket: testBucket)
+        return "\(page.folders.count) folders at \(connection.endpoint.host() ?? "")"
+    }
+}
+
+@MainActor func discoverLocal(_ port: Int, _ requests: String) async throws {
+    func client(_ token: String) async throws -> KubeClient {
+        try await KubeClient(kubeconfig(server: "http://localhost:\(port)", authority: nil, user: "token: \(token)"), context: "x", allowCommand: { _ in false })
+    }
+    func states(_ report: ClusterReport) -> [String: FoundConnection.State] { Dictionary(report.connections.map { ($0.name, $0.state) }) { $1 } }
+    let mcg = BucketHost.service(name: "s3", namespace: "openshift-storage"), domain = "apps.cluster-a.example.com"
+
+    await check("Administrator: everything, without system users, across pages") {
+        let report = try await Discovery(client("admin")).run(), found = states(report)
+        try expect(Set(found.keys) == ["MCG, all buckets", "model-registry", "reports", "build-artifacts", "backups", "invoices", "payments", "analytics"], "\(found.keys)")
+        try expect(found["invoices"] == .notBound("Pending") && found.filter { $0.value == .ready }.count == 7, "\(found)")
+        try expect(report.endpoints[mcg] == .known(URL(string: "https://s3-openshift-storage.\(domain)")!), "\(report.endpoints)")
+        let rgw = report.connections.first { $0.name == "backups" }
+        try expect(rgw?.isRGW == true && report.endpoints[rgw!.host!] == .known(URL(string: "https://ocs-storagecluster-cephobjectstore-secure-openshift-storage.\(domain)")!), "RGW endpoint")
+        try expect(report.version == "4.22.6" && report.user == "admin" && report.allMissing.isEmpty, "\(report.allMissing)")
+        return "\(found.count) found"
+    }
+    await check("Searching reads no Secret") {
+        let log = try String(contentsOfFile: requests, encoding: .utf8)
+        try expect(log.contains("configmaps") && !log.contains("/secrets"), "a Secret was read")
+        return nil
+    }
+    await check("Developer: own projects, with the missing permissions named") {
+        let report = try await Discovery(client("jdoe")).run(), found = states(report)
+        try expect(found["reports"] == .ready && found["invoices"] == .notBound("Pending"), "\(found)")
+        try expect(found["payments"] == .denied(Permission("get", "secrets", namespace: "team-d", name: "payments")), "\(found)")
+        try expect(found["MCG, all buckets"] == .denied(Permission("get", "secrets", namespace: "openshift-storage", name: "noobaa-admin")), "\(found)")
+        try expect(report.missing.contains(Permission("list", "objectbucketclaims", group: "objectbucket.io", namespace: "team-b")), "\(report.missing)")
+        guard case .suggested(let url?, _) = report.endpoints[mcg] else { throw Unexpected(description: "no suggested endpoint") }
+        try expect(url.absoluteString == "https://s3-openshift-storage.\(domain)", "\(url)")
+        return "\(report.allMissing.count) permissions missing"
+    }
+    await check("No projects: one more can be named") {
+        let discovery = Discovery(try await client("nobody")), report = try await discovery.run()
+        try expect(report.allMissing.contains(Permission("list", "objectbucketclaims", group: "objectbucket.io")), "\(report.allMissing)")
+        try expect(try await !discovery.look(in: "team-a"), "it was allowed")
+        return nil
+    }
+    await check("No S3 Route: buckets are listed, endpoint reported as not exposed") {
+        let report = try await Discovery(client("noroute")).run()
+        try expect(report.endpoints[mcg] == .notExposed && states(report)["reports"] == .ready, "\(report.endpoints)")
+        return nil
+    }
+    await check("No ODF") {
+        do { try await Discovery(client("noodf")).run() } catch Discovery.Failure.noDataFoundation { return nil }
+        throw Unexpected(description: "it was found")
+    }
+    await check("Expired login") {
+        do { try await Discovery(client("expired")).run() } catch let error as KubeClient.StatusError where error.code == 401 { return nil }
+        throw Unexpected(description: "it was accepted")
+    }
+    await check("Keys of a claim and of an RGW user") {
+        let admin = try await client("admin")
+        for secret in ["reports", "rook-user-analytics"] {
+            let keys = try await Discovery.keys(secret: secret, namespace: secret == "reports" ? "team-a" : "openshift-storage", on: admin)
+            try expect(keys.access == "demo" && keys.secret == "demo-secret", secret)
+        }
+        return nil
     }
 }
 
@@ -354,10 +438,12 @@ let arguments = Array(CommandLine.arguments.dropFirst())
 switch (arguments.first, arguments.count) {
 case ("local", 3): try await local(URL(filePath: arguments[1]), Int(arguments[2])!)
 case ("cluster", 5): try await cluster(arguments[1], arguments[2], arguments[3], arguments[4])
+case ("discover", 3): try await discover(arguments[1], arguments[2])
+case ("discover-local", 3): try await discoverLocal(Int(arguments[1])!, arguments[2])
 case ("browse", 2): try await browse(Int(arguments[1])!)
 case ("s3", 3): try await s3(arguments[1], arguments[2])
 default:
-    print("usage: Checks local DIR PORT | cluster KUBECONFIG CONTEXT OC SCRIPT | s3 KUBECONFIG CONTEXT | browse PORT")
+    print("usage: Checks local DIR PORT | cluster KUBECONFIG CONTEXT OC SCRIPT | s3 KUBECONFIG CONTEXT | browse PORT | discover KUBECONFIG CONTEXT | discover-local PORT REQUESTS")
     exit(2)
 }
 print(failures == 0 ? "All passed" : "\(failures) failed")

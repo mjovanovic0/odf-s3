@@ -21,6 +21,7 @@ targets:
     sources: [App]
     dependencies:
       - {package: Core, product: S3Core}
+      - {package: Core, product: KubeCore}
       - {package: Core, product: PreviewCore}
       - target: S3Finder
     settings:
