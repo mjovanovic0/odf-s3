@@ -40,6 +40,12 @@ struct BrowserCommands: Commands {
             Button("Download…") { browser?.download() }.keyboardShortcut("s", modifiers: [.command, .shift]).disabled(browser?.selectedObjects.isEmpty != false)
         }
         CommandGroup(before: .sidebar) {
+            Picker("View", selection: Binding(get: { browser?.style ?? .list }, set: { browser?.style = $0 })) {
+                ForEach(Array(ViewStyle.allCases.enumerated()), id: \.element) { index, style in
+                    Text(style.title).tag(style).keyboardShortcut(KeyEquivalent(Character("\(index + 1)")))
+                }
+            }
+            .pickerStyle(.inline).labelsHidden().disabled(browser == nil)
             Button("Reload") { browser?.load() }.keyboardShortcut("r").disabled(browser?.connection == nil)
             Button("Enclosing Folder") { browser?.goUp() }.keyboardShortcut(.upArrow).disabled(browser?.canGoUp != true)
             Divider()
@@ -58,6 +64,7 @@ struct BrowserCommands: Commands {
 /// `--demo PORT` uses made-up connections. `--show CONNECTION [BUCKET [PREFIX]]`, `--select KEY`, `--filter TEXT`, `--preview`,
 /// `--panels`, `--sheet NAME`, `--settings TAB`, `--dark`, `--key CODE [command]`, `--download FOLDER`, `--more`, `--end` and `--accept` open a state directly.
 /// `--sheet addCluster --contexts NAME... --connect`, then `--keep` with `--choose ID...`, `--allow` or `--add`, go through adding a cluster.
+/// `--style NAME` picks a view. In Columns, `--pick LEVEL ID...` selects rows and `--focus LEVEL` moves the keyboard there. `--up` opens the enclosing folder.
 /// With `--control FILE`, options written to that file are carried out while the app runs.
 @MainActor enum DemoScript {
     private static let start = ProcessInfo.processInfo.environment["ODF_S3_DEMO"] ?? ""
@@ -100,6 +107,7 @@ struct BrowserCommands: Commands {
     private static func perform(_ options: Options, _ browser: BrowserModel, _ openSettings: OpenSettingsAction) async {
         NSApp.appearance = NSAppearance(named: options["--dark"] == nil ? .aqua : .darkAqua)
         (browser.showsInspector, browser.showsLog) = (options["--panels"] != nil, options["--panels"] != nil)
+        if let style = options["--style"]?.first.flatMap(ViewStyle.init) { browser.style = style }
         if let show = options["--show"], let connection = show.first {
             browser.open(connection)
             if show.count > 1 { browser.go(to: show[1], prefix: show.count > 2 ? show[2] : "") }
@@ -109,6 +117,10 @@ struct BrowserCommands: Commands {
         if options["--accept"] != nil, case .failed(let error) = browser.phase, let problem = error as? CertificateProblem { browser.accept(problem, always: true) }
         if let filter = options["--filter"]?.first { browser.filter = filter }
         if let key = options["--select"]?.first { browser.selection = [key] }
+        if let pick = options["--pick"], let level = pick.first.flatMap(Int.init) { browser.select(Set(pick.dropFirst()), in: browser.columns[level]) }
+        if options["--up"] != nil { browser.goUp() }
+        if let level = options["--focus"]?.first.flatMap(Int.init) { browser.focusRequest = browser.columns[level].id }
+        if options["--focus"] != nil { try? await Task.sleep(for: .milliseconds(300)) }
         if let folder = options["--download"]?.first, let connection = browser.connection, let service = try? browser.app.service(connection) {
             for object in browser.selectedObjects {
                 guard let location = browser.location(object.key) else { continue }
@@ -116,14 +128,14 @@ struct BrowserCommands: Commands {
             }
         }
         if options["--end"] != nil {
-            func table(in view: NSView?) -> NSTableView? {
-                if let table = view as? NSTableView, table.accessibilityLabel() == "Objects" { return table }
-                for child in view?.subviews ?? [] { if let found = table(in: child) { return found } }
-                return nil
+            func scrollToEnd(_ view: NSView?) {
+                if let table = view as? NSTableView, table.numberOfRows > 0, table.style != .sourceList { table.scrollRowToVisible(table.numberOfRows - 1) }
+                if let grid = view as? NSCollectionView { grid.scrollToVisible(NSRect(x: grid.bounds.maxX - 1, y: grid.bounds.maxY - 1, width: 1, height: 1)) }
+                view?.subviews.forEach(scrollToEnd)
             }
             // Scrolling to the end again and again loads every page, as a user would.
             for _ in 0..<400 where browser.hasMore {
-                for window in NSApp.windows { if let table = table(in: window.contentView) { table.scrollRowToVisible(table.numberOfRows - 1) } }
+                for window in NSApp.windows { scrollToEnd(window.contentView) }
                 try? await Task.sleep(for: .milliseconds(30))
             }
         }
@@ -159,7 +171,7 @@ struct BrowserCommands: Commands {
         }
         if let key = options["--key"], let code = key.first.flatMap(UInt16.init) {
             let window = NSApp.windows.first { $0 is NSPanel && $0.isVisible && $0.title != "" } ?? NSApp.mainWindow ?? NSApp.windows.first { $0.isVisible }
-            let characters = [49: " ", 53: "\u{1b}", 36: "\r", 125: "\u{F701}", 126: "\u{F700}"][Int(code)] ?? key.last ?? ""
+            let characters = [49: " ", 53: "\u{1b}", 36: "\r", 125: "\u{F701}", 126: "\u{F700}", 123: "\u{F702}", 124: "\u{F703}"][Int(code)] ?? key.last ?? ""
             for type in [NSEvent.EventType.keyDown, .keyUp] {
                 if let event = NSEvent.keyEvent(with: type, location: .zero, modifierFlags: key.contains("command") ? .command : [], timestamp: ProcessInfo.processInfo.systemUptime,
                                                 windowNumber: window?.windowNumber ?? 0, context: nil, characters: characters, charactersIgnoringModifiers: characters,

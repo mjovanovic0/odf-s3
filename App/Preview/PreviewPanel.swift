@@ -86,6 +86,8 @@ final class PreviewPanel: NSObject, NSWindowDelegate {
 
 struct PreviewView: View {
     let model: PreviewModel
+    /// Gallery has the same preview inside the window.
+    var isEmbedded = false
     let download: () -> Void
     @State private var showsRaw = false
     @State private var folding = FoldCommand()
@@ -99,9 +101,11 @@ struct PreviewView: View {
                 Divider()
             }
             content.frame(maxWidth: .infinity, maxHeight: .infinity)
-            Divider()
-            Text("Space to close, arrow keys for the next object").font(.callout).foregroundStyle(.secondary)
-                .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16).padding(.vertical, 7)
+            if !isEmbedded {
+                Divider()
+                Text("Space to close, arrow keys for the next object").font(.callout).foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16).padding(.vertical, 7)
+            }
         }
         .onChange(of: model.location) { showsRaw = false }
     }

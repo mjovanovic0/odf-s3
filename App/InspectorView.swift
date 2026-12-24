@@ -5,10 +5,12 @@ import SwiftUI
 struct InspectorView: View {
     @Environment(AppModel.self) private var app
     let browser: BrowserModel
+    /// In Columns, the last column shows the same details.
+    var isColumn = false
     @State private var model = PreviewModel(isSmall: true)
 
     private var location: ObjectLocation? {
-        guard browser.showsInspector, browser.selection.count == 1, let key = browser.selectedObjects.first?.key else { return nil }
+        guard isColumn || browser.showsInspector, browser.selection.count == 1, let key = browser.selectedObjects.first?.key else { return nil }
         return browser.location(key)
     }
 

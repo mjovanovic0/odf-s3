@@ -1,15 +1,17 @@
 import S3Core
 import SwiftUI
 
-/// The object list. An AppKit table, because it stays fast with hundreds of thousands of rows.
+/// The object list, or one column of Columns. An AppKit table, because it stays fast with hundreds of thousands of rows.
 struct ObjectTable: NSViewRepresentable {
     let browser: BrowserModel
+    let listing: Listing
+    var isColumn = false
 
-    func makeCoordinator() -> Coordinator { Coordinator(browser) }
+    func makeCoordinator() -> Coordinator { Coordinator(browser, listing, isColumn: isColumn) }
 
     func makeNSView(context: Context) -> NSScrollView {
         let table = KeyTable()
-        for (id, title, width, minimum) in [("name", "Name", 420.0, 160.0), ("size", "Size", 90, 60), ("modified", "Modified", 170, 100)] {
+        for (id, title, width, minimum) in [("name", "Name", isColumn ? 100.0 : 420, isColumn ? 40.0 : 160), ("size", "Size", 90, 60), ("modified", "Modified", 170, 100)].prefix(isColumn ? 1 : 3) {
             let column = NSTableColumn(identifier: .init(id))
             column.title = title
             column.width = width
@@ -23,12 +25,14 @@ struct ObjectTable: NSViewRepresentable {
         table.allowsMultipleSelection = true
         table.columnAutoresizingStyle = .firstColumnOnlyAutoresizingStyle
         table.usesAlternatingRowBackgroundColors = false
-        table.gridStyleMask = .solidHorizontalGridLineMask
-        table.setAccessibilityLabel("Objects")
+        if isColumn { table.headerView = nil } else { table.gridStyleMask = .solidHorizontalGridLineMask }
+        table.setAccessibilityLabel(isColumn ? "Contents of \(listing.prefix.isEmpty ? listing.bucket ?? "the connection" : listing.prefix)" : "Objects")
         let coordinator = context.coordinator
         table.dataSource = coordinator
         table.delegate = coordinator
         table.target = coordinator
+        // Clicking the open folder again closes what is open below it. The selection doesn't change then.
+        if isColumn { table.action = #selector(Coordinator.clicked) }
         table.doubleAction = #selector(Coordinator.openClicked)
         table.onKey = { [weak coordinator] in coordinator?.handle($0) ?? false }
         let menu = NSMenu()
@@ -40,6 +44,8 @@ struct ObjectTable: NSViewRepresentable {
         scroll.documentView = table
         scroll.hasVerticalScroller = true
         scroll.drawsBackground = false
+        // Sideways scrolling belongs to the row of columns.
+        if isColumn { scroll.horizontalScrollElasticity = .none }
         scroll.contentView.postsBoundsChangedNotifications = true
         NotificationCenter.default.addObserver(coordinator, selector: #selector(Coordinator.scrolled),
                                                name: NSView.boundsDidChangeNotification, object: scroll.contentView)
@@ -47,24 +53,42 @@ struct ObjectTable: NSViewRepresentable {
     }
 
     func updateNSView(_ scroll: NSScrollView, context: Context) {
-        context.coordinator.update(rows: browser.rows, listing: browser.listing, selection: browser.selection)
+        context.coordinator.update(rows: listing.rows, version: listing.version, selection: listing.selection)
+        if browser.focusRequest == listing.id { context.coordinator.takeFocus() }
     }
 
     @MainActor final class Coordinator: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSMenuDelegate {
         let browser: BrowserModel
         weak var table: NSTableView?
         private var rows: [Row] = []
-        private var listing = -1
+        private let listing: Listing
+        private let isColumn: Bool
+        private var version = -1
         private var isUpdating = false
 
-        init(_ browser: BrowserModel) { self.browser = browser }
+        init(_ browser: BrowserModel, _ listing: Listing, isColumn: Bool) {
+            self.browser = browser
+            self.listing = listing
+            self.isColumn = isColumn
+        }
 
-        func update(rows new: [Row], listing: Int, selection: Set<Row.ID>) {
+        func takeFocus() {
+            // An empty column can't be moved through, and one that is loading gets the focus when it is ready.
+            guard !rows.isEmpty else { return }
+            Task {
+                guard browser.focusRequest == listing.id, let table, table.window != nil else { return }
+                browser.focusRequest = nil
+                table.window?.makeFirstResponder(table)
+                if table.selectedRow < 0 { table.selectRowIndexes([0], byExtendingSelection: false) }
+            }
+        }
+
+        func update(rows new: [Row], version: Int, selection: Set<Row.ID>) {
             guard let table else { return }
             isUpdating = true
             defer { isUpdating = false }
-            if listing != self.listing {
-                self.listing = listing
+            if version != self.version {
+                self.version = version
                 rows = new
                 table.reloadData()
                 if !new.isEmpty { table.scrollRowToVisible(0) }
@@ -86,7 +110,7 @@ struct ObjectTable: NSViewRepresentable {
         func tableView(_ tableView: NSTableView, viewFor column: NSTableColumn?, row index: Int) -> NSView? {
             guard let id = column?.identifier, rows.indices.contains(index) else { return nil }
             let row = rows[index]
-            let cell = tableView.makeView(withIdentifier: id, owner: nil) as? NSTableCellView ?? Self.makeCell(id)
+            let cell = tableView.makeView(withIdentifier: id, owner: nil) as? NSTableCellView ?? Self.makeCell(id, hasArrow: isColumn)
             switch id.rawValue {
             case "name":
                 cell.textField?.stringValue = row.name
@@ -94,6 +118,7 @@ struct ObjectTable: NSViewRepresentable {
                 let symbol = switch row.kind { case .bucket: "externaldrive"; case .folder: "folder.fill"; case .object: "doc" }
                 cell.imageView?.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
                 cell.imageView?.contentTintColor = row.kind == .folder ? .controlAccentColor : .secondaryLabelColor
+                cell.viewWithTag(Self.arrow)?.isHidden = row.object != nil
             case "size":
                 cell.textField?.stringValue = switch row.kind {
                 case .bucket: "Bucket"
@@ -107,14 +132,26 @@ struct ObjectTable: NSViewRepresentable {
             return cell
         }
 
-        private static func makeCell(_ id: NSUserInterfaceItemIdentifier) -> NSTableCellView {
+        private static let arrow = 1
+
+        private static func makeCell(_ id: NSUserInterfaceItemIdentifier, hasArrow: Bool) -> NSTableCellView {
             let cell = NSTableCellView(), text = NSTextField(labelWithString: "")
             cell.identifier = id
             text.lineBreakMode = .byTruncatingMiddle
             text.translatesAutoresizingMaskIntoConstraints = false
             cell.addSubview(text)
             cell.textField = text
-            var start = cell.leadingAnchor, gap = 2.0
+            var start = cell.leadingAnchor, gap = 2.0, end = 2.0
+            if hasArrow {
+                let image = NSImageView(image: NSImage(systemSymbolName: "chevron.right", accessibilityDescription: "Folder")!)
+                image.tag = arrow
+                image.symbolConfiguration = .init(pointSize: 10, weight: .medium)
+                image.contentTintColor = .secondaryLabelColor
+                image.translatesAutoresizingMaskIntoConstraints = false
+                cell.addSubview(image)
+                NSLayoutConstraint.activate([image.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -2), image.centerYAnchor.constraint(equalTo: cell.centerYAnchor)])
+                end = 16
+            }
             if id.rawValue == "name" {
                 let image = NSImageView()
                 image.translatesAutoresizingMaskIntoConstraints = false
@@ -129,7 +166,7 @@ struct ObjectTable: NSViewRepresentable {
                 if id.rawValue == "size" { text.alignment = .right }
             }
             NSLayoutConstraint.activate([text.leadingAnchor.constraint(equalTo: start, constant: gap),
-                                         text.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -2),
+                                         text.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -end),
                                          text.centerYAnchor.constraint(equalTo: cell.centerYAnchor)])
             return cell
         }
@@ -140,67 +177,56 @@ struct ObjectTable: NSViewRepresentable {
 
         func tableViewSelectionDidChange(_ notification: Notification) {
             guard !isUpdating, let table else { return }
-            browser.selection = Set(table.selectedRowIndexes.compactMap { rows.indices.contains($0) ? rows[$0].id : nil })
+            let ids = Set(table.selectedRowIndexes.compactMap { rows.indices.contains($0) ? rows[$0].id : nil })
+            if isColumn { browser.select(ids, in: listing) } else { listing.selection = ids }
         }
 
         @objc func scrolled() {
             guard let table, !rows.isEmpty else { return }
             let visible = table.rows(in: table.visibleRect)
-            if visible.location + visible.length > rows.count - 200 { browser.loadMore() }
+            if visible.location + visible.length > rows.count - 200 { listing.loadMore() }
+        }
+
+        @objc func clicked() {
+            guard let table, table.clickedRow >= 0, table.selectedRowIndexes == [table.clickedRow] else { return }
+            browser.select([rows[table.clickedRow].id], in: listing)
         }
 
         @objc func openClicked() {
-            guard let table, rows.indices.contains(table.clickedRow) else { return }
+            // In a column, the first click opened the folder already.
+            guard let table, rows.indices.contains(table.clickedRow), !isColumn || rows[table.clickedRow].object != nil else { return }
             browser.open(rows[table.clickedRow])
         }
 
         func handle(_ event: NSEvent) -> Bool {
-            let command = event.modifierFlags.contains(.command)
-            switch event.specialKey {
-            case .carriageReturn?, .enter?: break
-            case .downArrow? where command: break
-            case .upArrow? where command:
-                browser.goUp()
-                return true
-            default:
-                guard event.charactersIgnoringModifiers == " " else { return false }
-                browser.preview()
-                return true
+            if isColumn, event.modifierFlags.isDisjoint(with: [.command, .option, .control, .shift]) {
+                let isFolder = listing.selection.count == 1 && rows.contains { listing.selection.contains($0.id) && $0.object == nil }
+                switch event.specialKey {
+                case .leftArrow?:
+                    browser.moveFocus(from: listing, by: -1)
+                    return true
+                case .rightArrow?,
+                     .carriageReturn? where isFolder,
+                     .enter? where isFolder:
+                    if isFolder {
+                        // After going up, the folder is selected but not open.
+                        if listing === browser.listing { browser.select(listing.selection, in: listing) }
+                        browser.moveFocus(from: listing, by: 1)
+                    }
+                    return true
+                default: break
+                }
             }
-            if let row = browser.selectedRows.first, browser.selection.count == 1 { browser.open(row) }
-            return true
+            return browser.handle(event)
         }
-
-        // MARK: Right-click menu
 
         func menuNeedsUpdate(_ menu: NSMenu) {
             menu.removeAllItems()
             guard let table, rows.indices.contains(table.clickedRow) else { return }
-            // Like Finder: a click outside the selection acts on the clicked row only.
-            let clicked = rows[table.clickedRow]
-            if !browser.selection.contains(clicked.id) { browser.selection = [clicked.id] }
-            let browser = browser, selected = browser.selectedRows
-            func add(_ title: String, _ action: @escaping @MainActor () -> Void) { menu.addItem(ActionItem(title, action)) }
-            let several = selected.count > 1
-            if clicked.object == nil, !several { add("Open") { browser.open(clicked) } }
-            if clicked.object != nil {
-                if !several { add("Preview") { browser.preview() } }
-                add(several ? "Download \(browser.selectedObjects.count) objects" : "Download") { browser.download() }
-                menu.addItem(.separator())
-            }
-            if clicked.kind == .bucket {
-                add("Copy name") { Clipboard.copy(selected.map(\.name).joined(separator: "\n")) }
-                add("Copy S3 URI") { Clipboard.copy(selected.map { "s3://\($0.name)" }.joined(separator: "\n")) }
-                if !several, browser.connection?.openedBuckets?.contains(clicked.name) == true {
-                    menu.addItem(.separator())
-                    add("Remove from this list") { browser.forgetBucket(clicked.name) }
-                }
-            } else {
-                add(several ? "Copy keys" : clicked.object == nil ? "Copy prefix" : "Copy key") { Clipboard.copy(selected.map(\.id).joined(separator: "\n")) }
-                add(several ? "Copy S3 URIs" : "Copy S3 URI") {
-                    Clipboard.copy(selected.compactMap { browser.location($0.id)?.uri }.joined(separator: "\n"))
-                }
-            }
+            let row = rows[table.clickedRow]
+            // The menu of a folder in a column leaves the open columns alone.
+            if isColumn, listing !== browser.listing || !listing.selection.contains(row.id), row.object != nil { browser.select([row.id], in: listing) }
+            RowMenu.fill(menu, for: row, in: listing, of: browser)
         }
     }
 }

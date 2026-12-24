@@ -125,6 +125,15 @@ struct BrowserView: View {
         .navigationSubtitle(browser.connection?.cluster.map { "on \($0)" } ?? "")
         .searchable(text: $browser.filter, placement: .toolbar, prompt: browser.bucket == nil ? "Filter" : "Filter by prefix")
         .toolbar {
+            ToolbarItem {
+                Menu("View", systemImage: browser.style.symbol) {
+                    Picker("View", selection: $browser.style) {
+                        ForEach(ViewStyle.allCases) { Label($0.title, systemImage: $0.symbol).tag($0) }
+                    }
+                    .pickerStyle(.inline).labelsHidden()
+                }
+                .accessibilityValue(browser.style.title).help("Choose how to show the objects")
+            }
             ToolbarItemGroup {
                 Button("Download", systemImage: "arrow.down.to.line") { browser.download() }
                     .disabled(browser.selectedObjects.isEmpty)
@@ -137,18 +146,12 @@ struct BrowserView: View {
 
     @ViewBuilder private var content: some View {
         if let connection = browser.connection {
-            if browser.showsPlaceholders, let since = browser.loadingSince {
-                LoadingView(since: since, what: browser.bucket == nil ? "buckets" : "objects", server: connection.cluster ?? connection.host) { browser.cancelLoading() }
-            } else if case .failed(let error) = browser.phase {
-                if let problem = error as? CertificateProblem {
-                    CertificateView(problem) { browser.cancelLoading() } accept: { browser.accept($0, always: $1) }
-                } else {
-                    ErrorView(error, connection: connection, cluster: app.source(of: connection)?.name) { perform($0, connection) }
-                }
-            } else if case .loaded = browser.phase, browser.rows.isEmpty, !browser.hasMore {
-                empty(connection)
+            if browser.style == .columns, !browser.ancestors.isEmpty || !showsState {
+                list(connection)
+            } else if showsState {
+                state(connection)
             } else {
-                list
+                list(connection)
             }
         } else if let problem = app.storeProblem {
             StateView(title: "Can’t read the saved connections", text: problem) { EmptyView() }
@@ -162,9 +165,33 @@ struct BrowserView: View {
         }
     }
 
-    private var list: some View {
+    /// There are no rows to show, but a reason why.
+    private var showsState: Bool {
+        if browser.showsPlaceholders { return true }
+        return switch browser.phase {
+        case .failed: true
+        case .loaded: browser.rows.isEmpty && !browser.hasMore
+        default: false
+        }
+    }
+
+    @ViewBuilder private func state(_ connection: S3Connection) -> some View {
+        if browser.showsPlaceholders, let since = browser.listing.loadingSince {
+            LoadingView(since: since, what: browser.bucket == nil ? "buckets" : "objects", server: connection.cluster ?? connection.host) { browser.cancelLoading() }
+        } else if case .failed(let error) = browser.phase {
+            if let problem = error as? CertificateProblem {
+                CertificateView(problem) { browser.cancelLoading() } accept: { browser.accept($0, always: $1) }
+            } else {
+                ErrorView(error, connection: connection, cluster: app.source(of: connection)?.name) { perform($0, connection) }
+            }
+        } else {
+            empty(connection)
+        }
+    }
+
+    private func list(_ connection: S3Connection) -> some View {
         VStack(spacing: 0) {
-            if browser.showsOnlyOpenedBuckets {
+            if browser.columns[0].showsOnlyOpenedBuckets {
                 HStack {
                     Label("These keys can’t list buckets. Showing the ones you opened by name.", systemImage: "info.circle").foregroundStyle(.secondary)
                     Spacer()
@@ -173,7 +200,12 @@ struct BrowserView: View {
                 .padding(.horizontal, 20).padding(.vertical, 8)
                 Divider()
             }
-            ObjectTable(browser: browser)
+            switch browser.style {
+            case .icons: ObjectGrid(browser: browser, listing: browser.listing)
+            case .list: ObjectTable(browser: browser, listing: browser.listing)
+            case .columns: ColumnsView(browser: browser, showsState: showsState) { state(connection) }
+            case .gallery: GalleryView(browser: browser)
+            }
             Divider()
             footer.font(.callout).foregroundStyle(.secondary).padding(.horizontal, 20).padding(.vertical, 7)
         }
@@ -181,11 +213,11 @@ struct BrowserView: View {
 
     @ViewBuilder private var footer: some View {
         HStack {
-            if let problem = browser.moreProblem, let connection = browser.connection {
+            if let problem = browser.listing.moreProblem, let connection = browser.connection {
                 Label("\(counts) shown. The rest didn’t load: \(Explanation(problem, connection: connection).title)", systemImage: "exclamationmark.triangle")
                     .foregroundStyle(.red).lineLimit(2).help((problem as? S3Problem)?.report ?? problem.localizedDescription)
                 Spacer()
-                Button("Try again") { browser.retryMore() }.controlSize(.small)
+                Button("Try again") { browser.listing.retryMore() }.controlSize(.small)
             } else {
                 Text(browser.hasMore ? "First \(counts), more load as you scroll" : counts).monospacedDigit()
                 Spacer()
