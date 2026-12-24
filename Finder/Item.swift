@@ -27,15 +27,15 @@ final class FinderItem: NSObject, NSFileProviderItem {
         contentModificationDate = entry.modified
         // Without "trashing", Finder deletes at once, because S3 has no Trash.
         let changes: NSFileProviderItemCapabilities = switch entry.kind {
-        case _ where !entry.isWritable: []
-        case .connection: []
+        case .cluster, .connection: []
         case .bucket: .allowsAddingSubItems
         case .folder, .file: [.allowsWriting, .allowsRenaming, .allowsReparenting, .allowsDeleting]
         }
         capabilities = changes.union(.allowsReading)
-        let metadata = "\(entry.parent)/\(entry.shown)/\(entry.isWritable)/\(entry.modified?.timeIntervalSince1970 ?? 0)"
+        let metadata = "\(entry.parent)/\(entry.shown)/\(entry.modified?.timeIntervalSince1970 ?? 0)"
         itemVersion = NSFileProviderItemVersion(contentVersion: Data(entry.version.utf8), metadataVersion: Data(Data(metadata.utf8).base64EncodedString().suffix(120).utf8))
-        userInfo = ["isFolder": entry.isFolder ? 1 : 0, "hasURI": entry.kind == .connection ? 0 : 1]
+        let isInBucket = entry.kind != .cluster && entry.kind != .connection
+        userInfo = ["isFolder": entry.isFolder ? 1 : 0, "hasURI": isInBucket ? 1 : 0, "takesFiles": isInBucket && entry.isFolder ? 1 : 0]
     }
 
     init(root name: String) {
@@ -47,7 +47,7 @@ final class FinderItem: NSObject, NSFileProviderItem {
         contentModificationDate = nil
         capabilities = .allowsReading
         itemVersion = NSFileProviderItemVersion(contentVersion: Data("folder".utf8), metadataVersion: Data("root".utf8))
-        userInfo = ["isFolder": 1, "hasURI": 0]
+        userInfo = ["isFolder": 1, "hasURI": 0, "takesFiles": 0]
     }
 }
 

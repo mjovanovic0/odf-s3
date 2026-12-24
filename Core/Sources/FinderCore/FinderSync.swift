@@ -23,7 +23,7 @@ public struct Place: Sendable, Equatable {
     public var key: String
 }
 
-/// One location in Finder: lists folders, finds changes, and carries out what the user does.
+/// The location in Finder: lists folders, finds changes, and carries out what the user does.
 public actor FinderSync {
     /// Renaming a folder copies and deletes everything in it, and Finder doesn't ask first.
     public static let folderLimit = 1000
@@ -106,6 +106,8 @@ public actor FinderSync {
         guard stamp >= 0, stamp == self.stamp(folder) else { return false }
         let ids = Set(try store.add(all, to: folder).map(\.id))
         try store.keep(only: ids, in: folder)
+        // What the user added or removed in the app can be in any cluster. This needs no server.
+        if folder == 0 { for cluster in try store.children(0) { _ = try await refresh(cluster.id) } }
         return try store.change() != before
     }
 
@@ -124,9 +126,11 @@ public actor FinderSync {
     }
 
     private func list(_ folder: Int64, after token: String?) async throws -> ([Found], String?) {
-        if folder == 0 { return (try locations(), nil) }
-        let entry = try entry(folder), place = try place(folder), service = try service(entry.connection)
-        func found(_ kind: Entry.Kind, _ name: String) -> Found { Found(kind: kind, name: name, connection: entry.connection, isWritable: entry.isWritable) }
+        if folder == 0 { return (try clusters(), nil) }
+        let entry = try entry(folder)
+        if entry.kind == .cluster { return (try buckets(of: entry.name), nil) }
+        let place = try place(folder), service = try service(entry.connection)
+        func found(_ kind: Entry.Kind, _ name: String) -> Found { Found(kind: kind, name: name, connection: entry.connection) }
         guard let bucket = place.bucket else {
             let opened = try connections().first { $0.id == entry.connection }?.openedBuckets ?? []
             var names: [String] = []
@@ -145,16 +149,26 @@ public actor FinderSync {
         return (folders + files, page.next)
     }
 
-    /// Buckets of connections that open one, and a folder for each connection that opens several.
-    private func locations() throws -> [Found] {
-        let all = try connections().filter(\.isInFinder).sorted { ($0.name, $0.id) < ($1.name, $1.id) }
+    /// The app never gives a cluster this name.
+    private static let other = "Other"
+
+    /// The first level: clusters, and one folder for connections added by hand.
+    private func clusters() throws -> [Found] {
+        Set(try connections().map { $0.cluster ?? Self.other }).sorted().map {
+            Found(kind: .cluster, name: $0, shown: $0.replacingOccurrences(of: "/", with: "-"), connection: "")
+        }
+    }
+
+    /// The second level: buckets of connections that open one, and a folder for each connection that opens several.
+    private func buckets(of cluster: String) throws -> [Found] {
+        let all = try connections().filter { ($0.cluster ?? Self.other) == cluster }.sorted { ($0.name, $0.id) < ($1.name, $1.id) }
         let buckets = Dictionary(grouping: all.compactMap(\.bucket)) { $0 }
         return all.map { connection in
-            // Two clusters or accounts can use the same bucket name.
+            // Two connections can open the same bucket with different keys, and servers added by hand can use the same names.
             let isTwin = (buckets[connection.bucket ?? ""]?.count ?? 0) > 1 && connection.name != connection.bucket
             let shown = (connection.bucket.map { isTwin ? "\($0) (\(connection.name))" : $0 } ?? connection.name).replacingOccurrences(of: "/", with: "-")
             return Found(kind: connection.bucket == nil ? .connection : .bucket, name: connection.bucket ?? connection.id, shown: shown, connection: connection.id,
-                         etag: connection.endpoint.absoluteString, isWritable: connection.isWritableInFinder)
+                         etag: connection.endpoint.absoluteString)
         }
     }
 
@@ -182,21 +196,18 @@ public actor FinderSync {
     }
 
     private func record(_ object: S3Object, as name: String, in parent: Int64, connection: String) throws -> Entry {
-        try store.add([file(object, name, connection, isWritable: try isWritable(parent))], to: parent)[0]
+        try store.add([file(object, name, connection)], to: parent)[0]
     }
 
-    private func file(_ object: S3Object, _ name: String, _ connection: String, isWritable: Bool) -> Found {
-        Found(kind: .file, name: name, connection: connection, size: object.size, modified: object.modified, etag: Entry.clean(object.etag), isWritable: isWritable)
+    private func file(_ object: S3Object, _ name: String, _ connection: String) -> Found {
+        Found(kind: .file, name: name, connection: connection, size: object.size, modified: object.modified, etag: Entry.clean(object.etag))
     }
-
-    private func isWritable(_ folder: Int64) throws -> Bool { try folder != 0 && entry(folder).isWritable }
 
     /// The folder for a new or moved item. Nothing can be added beside buckets.
     private func writable(_ folder: Int64) throws -> (entry: Entry, service: S3Service, bucket: String, key: String) {
         guard folder != 0 else { throw FinderProblem.readOnly }
         let entry = try entry(folder)
-        // The switch can be off already, while Finder doesn't know yet.
-        guard entry.isWritable, entry.kind != .connection, try connections().first(where: { $0.id == entry.connection })?.isWritableInFinder == true else { throw FinderProblem.readOnly }
+        guard entry.kind == .bucket || entry.kind == .folder else { throw FinderProblem.readOnly }
         let place = try bucketPlace(folder)
         return (entry, place.service, place.bucket, place.key)
     }
@@ -214,7 +225,7 @@ public actor FinderSync {
         return try await changing([parent]) {
             if isFolder {
                 if try await !holdsObjects(service, bucket, key + "/") { try await service.putEmpty(bucket: bucket, key: key + "/") }
-                return try store.add([Found(kind: .folder, name: name, connection: connection, isWritable: true)], to: parent)[0]
+                return try store.add([Found(kind: .folder, name: name, connection: connection)], to: parent)[0]
             }
             if let object = try await service.existing(bucket: bucket, key: key) {
                 let entry = try record(object, as: name, in: parent, connection: connection)
@@ -253,10 +264,10 @@ public actor FinderSync {
         return try await changing([old.parent, parent]) {
             if old.isFolder {
                 if try await holdsObjects(target.service, target.bucket, key) {
-                    throw FinderProblem.collision(try store.add([Found(kind: .folder, name: name, connection: connection, isWritable: true)], to: parent)[0])
+                    throw FinderProblem.collision(try store.add([Found(kind: .folder, name: name, connection: connection)], to: parent)[0])
                 }
                 try await moveFolder((source.service, place.bucket, place.key), (target.service, target.bucket, key), isSameServer: connection == old.connection, progress: progress)
-                return (try store.update(id, parent: parent, Found(kind: .folder, name: name, connection: connection, isWritable: true)), false)
+                return (try store.update(id, parent: parent, Found(kind: .folder, name: name, connection: connection)), false)
             }
 
             guard let current = try await source.service.existing(bucket: place.bucket, key: place.key) else {
@@ -286,7 +297,7 @@ public actor FinderSync {
                 }
             }
             let object = try await target.service.head(bucket: target.bucket, key: key)
-            return (try store.update(id, parent: parent, file(object, name, connection, isWritable: true)), false)
+            return (try store.update(id, parent: parent, file(object, name, connection)), false)
         }
     }
 

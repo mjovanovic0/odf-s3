@@ -71,6 +71,28 @@ targets:
           NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).FinderExtension
           NSExtensionFileProviderDocumentGroup: $(TeamIdentifierPrefix)net.jovanovich.odf-s3
           NSExtensionFileProviderSupportsEnumeration: true
+          # Finder asks this before a delete. The warning of macOS itself stays on, so that a mistake here never removes the question.
+          NSFileProviderUserInteractions:
+            # macOS lets files into the top folder, but there is no bucket for them there.
+            - ActivationRule: action IN {"MoveIn", "CopyIn", "Move", "Copy", "Create"} AND destinationItem.userInfo.takesFiles == 0
+              Alert:
+                LocalizedTitle: You can add files only in a bucket.
+                LocalizedSubTitle: Open a bucket first, and add the files there.
+                RecoveryOptions: {Continue: false}
+            - ActivationRule: action == "Delete" OR action == "Trash"
+              SubInteractions:
+                - ActivationRule: sourceItemsCount == 1
+                  Alert: &deletes
+                    LocalizedTitle: Delete this item from S3?
+                    LocalizedSubTitle: S3 has no Trash. It is possible that you cannot get it back. A folder is deleted with all objects in it.
+                    LocalizedRecoveryOptions: {Continue: Delete, Cancel: Cancel}
+                    RecoveryOptions: {Continue: true, Destructive: true}
+                - ActivationRule: sourceItemsCount > 1
+                  Alert:
+                    <<: *deletes
+                    LocalizedTitle:
+                      NSStringFormat: Delete %@ items from S3?
+                      NSStringFormatValues: [matchingItemsCount]
           NSExtensionFileProviderActions:
             - NSExtensionFileProviderActionIdentifier: net.jovanovich.odf-s3.show
               NSExtensionFileProviderActionName: Show in ODF S3

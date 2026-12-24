@@ -91,7 +91,7 @@ struct BrowserCommands: Commands {
 /// `--upload PATH...` with `--answer new|replace|cancel`, `--delete` with `--type TEXT` and `--confirm`, `--tags` with `--tag KEY VALUE` and `--save-tags [mine|theirs]`,
 /// `--failures`, `--retry`, `--cancel`, `--close`, `--drag` and `--quit` go through changing data.
 /// With `--control FILE`, options written to that file are carried out while the app runs.
-/// Puts a stand-in server in Finder, or takes it out again: "PORT|BUCKET|shows|allows" or "remove". Then the app quits.
+/// Puts a stand-in server in Finder, or takes it out again: "PORT|BUCKET", "PORT|BUCKET|wrong" or "remove". Then the app quits.
 @MainActor enum FinderTest {
     static func run(_ model: AppModel) {
         guard let text = ProcessInfo.processInfo.environment["ODF_S3_FINDER_TEST"] else { return }
@@ -101,7 +101,6 @@ struct BrowserCommands: Commands {
                 if parts.count >= 2, let endpoint = URL(string: "http://localhost:\(parts[0])") {
                     var connection = S3Connection(name: id, endpoint: endpoint, accessKey: parts.contains("wrong") ? "wrong" : "demo", secretKey: "not-a-real-secret")
                     (connection.id, connection.bucket) = (id, parts[1])
-                    (connection.showsInFinder, connection.allowsFinderChanges) = (parts.contains("shows"), parts.contains("allows"))
                     try model.save(connection)
                 } else {
                     for id in ["finder-test", "finder-test-wrong"] { if let connection = model.connection(id) { try model.remove(connection) } }

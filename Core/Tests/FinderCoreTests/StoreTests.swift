@@ -6,8 +6,8 @@ import Testing
     let store: FinderStore
     init() throws { store = try FinderStore(FileManager.default.temporaryDirectory.appending(path: "odf-s3-tests/\(UUID().uuidString).sqlite")) }
 
-    func file(_ name: String, _ etag: String = "a", writable: Bool = false) -> Found { Found(kind: .file, name: name, connection: "c", size: 1, etag: etag, isWritable: writable) }
-    func folder(_ name: String, writable: Bool = false) -> Found { Found(kind: .folder, name: name, connection: "c", isWritable: writable) }
+    func file(_ name: String, _ etag: String = "a") -> Found { Found(kind: .file, name: name, connection: "c", size: 1, etag: etag) }
+    func folder(_ name: String) -> Found { Found(kind: .folder, name: name, connection: "c") }
 
     @Test func listingAgainKeepsNumbersAndReportsOnlyChanges() throws {
         let first = try store.add([file("a"), file("b")], to: 0), start = try store.change()
@@ -43,25 +43,17 @@ import Testing
     }
 
     @Test func movingAFolderMovesItsContents() throws {
-        let folders = try store.add([folder("old", writable: true), folder("other", writable: true)], to: 0)
-        let inside = try store.add([file("f", writable: true)], to: folders[0].id)[0]
-        _ = try store.update(folders[0].id, parent: folders[1].id, folder("new", writable: true))
+        let folders = try store.add([folder("old"), folder("other")], to: 0)
+        let inside = try store.add([file("f")], to: folders[0].id)[0]
+        _ = try store.update(folders[0].id, parent: folders[1].id, folder("new"))
         #expect(try store.path(inside.id).map(\.name) == ["other", "new", "f"])
         try store.remove(folders[1].id)
         #expect(try store.entry(inside.id) == nil)
         #expect(try store.path(inside.id).isEmpty)
     }
 
-    @Test func theSwitchReachesEverythingInside() throws {
-        let top = try store.add([folder("top")], to: 0)[0], middle = try store.add([folder("middle")], to: top.id)[0], inside = try store.add([file("f")], to: middle.id)[0]
-        let before = try store.change()
-        try store.add([folder("top", writable: true)], to: 0)
-        #expect(try store.entry(inside.id)?.isWritable == true)
-        #expect(try store.changes(after: before, limit: 10).changes.count == 3)
-    }
-
     @Test func anotherServerStartsAgain() throws {
-        func bucket(_ server: String) -> Found { Found(kind: .bucket, name: "b", shown: "b", connection: "c", etag: server, isWritable: false) }
+        func bucket(_ server: String) -> Found { Found(kind: .bucket, name: "b", shown: "b", connection: "c", etag: server) }
         let old = try store.add([bucket("https://one")], to: 0)[0]
         _ = try store.add([file("f")], to: old.id)
         let new = try store.add([bucket("https://two")], to: 0)[0]

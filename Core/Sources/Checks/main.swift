@@ -292,7 +292,7 @@ let testBucket = "odf-s3-test"
 @MainActor func finder(_ base: S3Connection, bucket: String, prefix: String, folder: URL) async {
     precondition(prefix.hasSuffix("/") && prefix.count > 1)
     let saved = Mutex(base)
-    saved.withLock { ($0.bucket, $0.cluster, $0.showsInFinder, $0.allowsFinderChanges) = (bucket, "check", true, true) }
+    saved.withLock { ($0.bucket, $0.cluster) = (bucket, "check") }
     func file(_ name: String, _ text: String) throws -> URL {
         let url = folder.appending(path: name)
         try Data(text.utf8).write(to: url)
@@ -312,7 +312,8 @@ let testBucket = "odf-s3-test"
 
         // Walks down to the prefix, and creates its folders on the way.
         try await service.putEmpty(bucket: bucket, key: prefix)
-        var parent = try await sync.page(0).entries[0].id
+        let cluster = try await sync.page(0).entries[0]
+        var parent = try await sync.page(cluster.id).entries[0].id
         for part in top.split(separator: "/") {
             var page: String?, found: Entry?
             repeat {
@@ -331,7 +332,7 @@ let testBucket = "odf-s3-test"
 
         await check("Finder: create, and never replace an object") {
             let made = try await create("a.txt", "one", in: root)
-            try expect(try await text("a.txt") == "one" && made.isWritable, "not stored")
+            try expect(try await text("a.txt") == "one", "not stored")
             let again = try await create("a.txt", "one", in: root)
             try expect(again.id == made.id, "a repeated create made another item")
             do { _ = try await create("a.txt", "two", in: root) } catch FinderProblem.collision(let entry) {
@@ -404,17 +405,30 @@ let testBucket = "odf-s3-test"
             try expect(changes.contains { $0.id == entry.id && $0.entry == nil } && changes.contains { $0.entry?.name == "came.txt" }, "\(changes)")
             return nil
         }
-        await check("Finder: with the switch off, nothing can change") {
-            guard let entry = try await sync.page(root).entries.first(where: { $0.name == "came.txt" }) else { throw Unexpected(description: "not listed") }
-            saved.withLock { $0.allowsFinderChanges = false }
-            // Finder can ask before it hears of the switch.
-            for attempt in 0..<2 {
-                try expect(try await isKept { try await sync.delete(entry.id, base: entry.version, isRecursive: false) }, "deleted, \(attempt)")
-                do { _ = try await create("no.txt", "x", in: root); throw Unexpected(description: "created") } catch FinderProblem.readOnly {}
-                do { _ = try await sync.modify(entry.id, base: entry.version, name: "no", parent: nil, contents: nil); throw Unexpected(description: "renamed") } catch FinderProblem.readOnly {}
-                try expect(try await sync.refresh(0) == (attempt == 0), "the switch was not seen")
+        await check("Finder: clusters and buckets cannot change, and nothing goes beside them") {
+            for id in [0, cluster.id] { do { _ = try await create("no.txt", "x", in: id); throw Unexpected(description: "created") } catch FinderProblem.readOnly {} }
+            for id in [cluster.id, try await sync.page(cluster.id).entries[0].id] {
+                try expect(try await isKept { try await sync.delete(id, base: nil, isRecursive: true) }, "it was deleted")
+                do { _ = try await sync.modify(id, base: nil, name: "no", parent: nil, contents: nil); throw Unexpected(description: "renamed") } catch FinderProblem.readOnly {}
             }
-            try expect(try await text("came.txt") == "x", "it changed")
+            return nil
+        }
+        await check("Finder: the same bucket name on two clusters") {
+            var other = saved.withLock { $0 }
+            (other.id, other.cluster) = ("other", "check-2")
+            let both = Mutex([saved.withLock { $0 }, other])
+            let sync = FinderSync(store: try FinderStore(folder.appending(path: "finder-\(UUID().uuidString).sqlite"))) { both.withLock { $0 } }
+            let clusters = try await sync.page(0).entries
+            try expect(clusters.map(\.shown) == ["check", "check-2"], "\(clusters)")
+            for cluster in clusters { try expect(try await sync.page(cluster.id).entries.map(\.shown) == [bucket], "not in \(cluster.shown)") }
+            // Removing the last connection of a cluster removes its folder.
+            both.withLock { _ = $0.removeLast() }
+            try expect(try await sync.refresh(0), "the removed cluster was not seen")
+            try expect(try await sync.page(0).entries.map(\.shown) == ["check"], "the removed cluster is there")
+            // A new bucket in a known cluster arrives without opening the cluster.
+            other.cluster = "check"; other.bucket = "another"
+            both.withLock { $0.append(other) }
+            try expect(try await sync.refresh(0), "the new bucket was not seen")
             return nil
         }
     } catch { await check("Finder: start") { throw error } }

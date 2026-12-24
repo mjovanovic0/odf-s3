@@ -1,6 +1,6 @@
 # ODF S3
 
-A native macOS app that browses any S3 server, finds S3 buckets on OpenShift Data Foundation (ODF) from a kubeconfig, and shows chosen buckets in Finder.
+A native macOS app that browses any S3 server, finds S3 buckets on OpenShift Data Foundation (ODF) from a kubeconfig, and shows the saved buckets in Finder.
 
 - `docs/design.md` is the specification. Read all of it before writing code.
 - `docs/screens/*.png` show the layout, numbered in reading order. `docs/screens/source/` holds the HTML they came from.
@@ -13,7 +13,7 @@ These were considered and rejected. Don't add them back, even as options:
 - Port-forwarding to a cluster
 - An OAuth or browser login to OpenShift. The user provides a kubeconfig.
 - Creating bucket claims, or any other write to a cluster
-- A read-only mode or lock for connections. Only Finder has an "Allow changes" switch.
+- A read-only mode or lock for connections, or an "Allow changes" switch for Finder
 - Sharing connections as files
 - A background service. The app and the Finder extension each talk to S3 directly.
 - Support for anything older than macOS 27
@@ -36,7 +36,7 @@ Suggested structure:
 | `S3Core` (Swift package) | Connections, Keychain, HTTP client, certificates, S3 calls, request log |
 | `KubeCore` (Swift package) | Kubeconfig parsing, Kubernetes calls, ODF discovery, Route mapping |
 | `PreviewCore` (Swift package) | File type detection, formatting, colours, folding, CSV, archives. Knows nothing about S3. |
-| `FinderCore` (Swift package) | What Finder knows: a small database per location, finding changes, carrying out edits. Knows nothing about File Provider. |
+| `FinderCore` (Swift package) | What Finder knows: a small database, finding changes, carrying out edits. Knows nothing about File Provider. |
 | `ODF S3` (app) | Windows, sheets, Settings, previews |
 | `S3Finder` (extension) | File Provider extension, using `S3Core` and `FinderCore` only |
 | `S3FinderUI` (extension) | Opens the app when the user clicks the button of an error in Finder |
@@ -94,7 +94,7 @@ Stop after each one, show what works, and wait for the user before starting the 
 1. **Browse.** Manual connections, object list, preview, download, request log, certificate warnings, and the error, empty and loading states.
 2. **Connect to OpenShift.** Kubeconfig contexts, several clusters, MCG and RGW discovery, Route mapping, permission errors.
 3. **Change data.** Upload, delete and tags, asking before a delete or an overwrite.
-4. **Join Finder.** Read-only first, then writing behind its switch.
+4. **Join Finder.** Read-only first, then writing.
 
 Write unit tests for kubeconfig parsing, Route mapping, certificate decisions and file type detection. They need no cluster.
 
@@ -104,6 +104,8 @@ Write unit tests for kubeconfig parsing, Route mapping, certificate decisions an
 - Bundle IDs: `net.jovanovich.odf-s3`, and `net.jovanovich.odf-s3.finder` for the Finder extension. The error button in Finder needs a third, `net.jovanovich.odf-s3.finder-ui`. Lowercase kebab-case.
 - Apple Developer team: `YL894YQUZQ`.
 - Downloads save the bytes exactly as S3 stores them, also for objects with `Content-Encoding: gzip`. `URLSession` always unpacks those, so `RawTransport` reads them with the same certificate rules. Only previews unpack.
+- Finder has one location, "ODF S3": cluster, then bucket, then folders. All saved buckets are in it, and changes are on. Connections added by hand are in "Other".
+- Finder asks before a delete. The delete warning of macOS stays on too.
 - Finder accepts only certificates that the user marked "Always trust", because nobody can be asked there.
 - A connection that opens several buckets shows them as the first level of the object list.
 - Git: local only, commits on `master`. There is no remote yet.

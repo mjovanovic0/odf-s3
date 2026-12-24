@@ -14,7 +14,7 @@ Version 1 takes a user from a kubeconfig to working with any ODF bucket they hav
 - Several OpenShift clusters at once from kubeconfig files, with discovery on each of Multicloud Object Gateway (MCG) and Ceph RGW accounts and object bucket claims (OBCs)
 - Browse, filter by prefix, inspect metadata and download
 - Preview files with the space bar, as in Finder
-- Show chosen buckets in Finder, under Locations
+- Show the saved buckets in Finder, under Locations
 - Upload, delete and edit tags
 - Open a bucket by name when the key may not list buckets
 - Designed error, empty and loading states on every screen
@@ -139,22 +139,22 @@ Pressing Space on a selected object opens a preview, as in Finder. Space or Esca
 
 ## Finder integration
 
-The user can switch on **Show in Finder** for any connection. Its buckets then appear under Locations in the sidebar, and open in any Mac app.
+All saved buckets appear in Finder, in one location named ODF S3, and open in any Mac app. One switch in Settings hides the location.
 
-- **Layout.** Each cluster is its own location, with its buckets as folders inside. Manual connections share one location, named "Other". A connection that opens several buckets is a folder that holds them.
+- **Layout.** The first level lists the clusters, and each cluster lists its buckets as folders. So two buckets with the same name stay apart. Connections added by hand are in a folder named "Other". A connection that opens several buckets is a folder that holds them. Files can go only into a bucket.
 - **On demand.** Files show a cloud icon and download when opened. Pressing Space uses the normal Finder preview. macOS removes old copies when the disk fills up.
-- **Changes.** Finder locations are read-only at first. Writing needs its own switch, because dragging to the Trash in Finder deletes the object without the app’s own confirmation.
+- **Changes.** Finder can change what the keys can change, as the app can. Finder asks before a delete, because S3 has no Trash. It does not ask before a move or a new name.
 - **Right-click menu.** Show in app, Copy S3 URI and Refresh.
 - **Fresh listings.** S3 sends the app no change notices. Open folders are checked regularly, and Refresh checks at once.
 - **Renaming.** S3 has no rename, so renaming a folder copies and deletes every object in it. The app refuses this above 1,000 objects. The same limit applies to deleting a folder in Finder.
 - **Conflicts.** Finder never replaces or deletes a version that the user did not see. If an object changed on the server meanwhile, both versions stay, and the user’s file gets "(conflict)" in its name.
-- **Errors.** Rejected keys and missing permissions show in Finder with a button that opens the app at the matching error screen. macOS shows this button for the whole location and names it "Sign In…". The other buckets in the location keep working.
+- **Errors.** Rejected keys and missing permissions show in Finder with a button that opens the app at the matching error screen. macOS shows this button for all of ODF S3 and names it "Sign In…". The other buckets keep working.
 
 ### How it is built
 
 macOS provides this through a [File Provider extension](https://developer.apple.com/documentation/fileprovider/replicated-file-provider-extension.md), a separate process that works when the app window is closed. It reads the saved connections from a Keychain group shared with the app and talks to the S3 server directly. It never uses the kubeconfig.
 
-Files opened through Finder stay on the Mac as local copies until macOS or the user removes them. That is why each connection must be switched on deliberately.
+Files opened through Finder stay on the Mac as local copies until macOS or the user removes them. The switch in Settings removes them.
 
 The app and its extension are signed with Milan’s own Apple Developer account. The shared Keychain group is tied to that account, so moving to another account later would mean adding the connections again.
 
@@ -173,7 +173,7 @@ Settings opens with Cmd+, and holds everything the user sets once. Adding a conn
 | General | Which panels open by default, preview download limit |
 | Connections | Name, endpoint, keys, region, addressing, accepted certificate, test and remove |
 | Clusters | Kubeconfig file, context, finding more buckets, remove |
-| Finder | Which connections appear in Finder, and which allow changes there |
+| Finder | Whether the buckets appear in Finder. Replaces the table in screen 09 |
 
 ## Error, empty and loading states
 
@@ -269,7 +269,7 @@ All four steps are version 1. Each leaves an app that can be used while the next
 1. **Browse.** Manual connections, object list, preview, download and request log, with the shared error, empty and loading components.
 2. **Connect to OpenShift.** Kubeconfig contexts, several clusters, MCG and RGW discovery, Route mapping and permission errors.
 3. **Change data.** Upload, delete and tags, with confirmation before a delete or overwrite.
-4. **Join Finder.** Read-only locations first, then writing. It uses the same S3 code and saved connections as the app.
+4. **Join Finder.** Reading first, then writing. It uses the same S3 code and saved connections as the app.
 
 ## Before coding
 

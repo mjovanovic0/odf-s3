@@ -16,9 +16,7 @@ final class ErrorViewController: FPUIActionExtensionViewController {
     override func prepare(forError error: any Error) {
         // The key is `AppLink.key`. This extension does without the S3 code.
         let link = (error as NSError).userInfo["ODFS3Link"] as? String
-        var location = URLComponents(string: "odf-s3://show")!
-        location.queryItems = [URLQueryItem(name: "location", value: extensionContext.domainIdentifier?.rawValue ?? "")]
-        if let url = link.flatMap(URL.init(string:)) ?? location.url { NSWorkspace.shared.open(url) }
+        if let url = URL(string: link ?? "odf-s3://show") { NSWorkspace.shared.open(url) }
         extensionContext.completeRequest()
     }
 

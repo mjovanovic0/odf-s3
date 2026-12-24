@@ -68,6 +68,89 @@
 		<string>com.apple.fileprovider-nonui</string>
 		<key>NSExtensionPrincipalClass</key>
 		<string>$(PRODUCT_MODULE_NAME).FinderExtension</string>
+		<key>NSFileProviderUserInteractions</key>
+		<array>
+			<dict>
+				<key>ActivationRule</key>
+				<string>action IN {"MoveIn", "CopyIn", "Move", "Copy", "Create"} AND destinationItem.userInfo.takesFiles == 0</string>
+				<key>Alert</key>
+				<dict>
+					<key>LocalizedSubTitle</key>
+					<string>Open a bucket first, and add the files there.</string>
+					<key>LocalizedTitle</key>
+					<string>You can add files only in a bucket.</string>
+					<key>RecoveryOptions</key>
+					<dict>
+						<key>Continue</key>
+						<false/>
+					</dict>
+				</dict>
+			</dict>
+			<dict>
+				<key>ActivationRule</key>
+				<string>action == "Delete" OR action == "Trash"</string>
+				<key>SubInteractions</key>
+				<array>
+					<dict>
+						<key>ActivationRule</key>
+						<string>sourceItemsCount == 1</string>
+						<key>Alert</key>
+						<dict>
+							<key>LocalizedRecoveryOptions</key>
+							<dict>
+								<key>Cancel</key>
+								<string>Cancel</string>
+								<key>Continue</key>
+								<string>Delete</string>
+							</dict>
+							<key>LocalizedSubTitle</key>
+							<string>S3 has no Trash. It is possible that you cannot get it back. A folder is deleted with all objects in it.</string>
+							<key>LocalizedTitle</key>
+							<string>Delete this item from S3?</string>
+							<key>RecoveryOptions</key>
+							<dict>
+								<key>Continue</key>
+								<true/>
+								<key>Destructive</key>
+								<true/>
+							</dict>
+						</dict>
+					</dict>
+					<dict>
+						<key>ActivationRule</key>
+						<string>sourceItemsCount &gt; 1</string>
+						<key>Alert</key>
+						<dict>
+							<key>LocalizedRecoveryOptions</key>
+							<dict>
+								<key>Cancel</key>
+								<string>Cancel</string>
+								<key>Continue</key>
+								<string>Delete</string>
+							</dict>
+							<key>LocalizedSubTitle</key>
+							<string>S3 has no Trash. It is possible that you cannot get it back. A folder is deleted with all objects in it.</string>
+							<key>LocalizedTitle</key>
+							<dict>
+								<key>NSStringFormat</key>
+								<string>Delete %@ items from S3?</string>
+								<key>NSStringFormatValues</key>
+								<array>
+									<string>matchingItemsCount</string>
+								</array>
+							</dict>
+							<key>RecoveryOptions</key>
+							<dict>
+								<key>Continue</key>
+								<true/>
+								<key>Destructive</key>
+								<true/>
+							</dict>
+						</dict>
+					</dict>
+				</array>
+			</dict>
+		</array>
 	</dict>
 </dict>
 </plist>

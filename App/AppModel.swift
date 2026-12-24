@@ -41,8 +41,10 @@ final class AppModel {
             storeProblem = nil
         } catch { storeProblem = "The Keychain did not open the saved connections. \(error.localizedDescription)" }
         // Without the list, every location would look like one to remove.
-        if storeProblem == nil, store is ConnectionStore { finder.update(connections) }
+        updateFinder()
     }
+
+    func updateFinder() { if storeProblem == nil, store is ConnectionStore { finder.update(connections) } }
 
     /// Clusters by name, then connections added by hand.
     var groups: [(name: String, connections: [S3Connection])] {
@@ -241,9 +243,6 @@ final class DemoStore: ConnectionStoring {
         add("Clock", nil, key: "clock")
         add("Unreachable", nil, "https://localhost:1")
         add("MinIO lab", nil, "https://localhost:\(port + 1)")
-        for name in connections.keys { connections[name]?.showsInFinder = false }
-        for name in ["build-artifacts", "reports"] { connections[name]?.showsInFinder = true }
-        connections["build-artifacts"]?.allowsFinderChanges = true
     }
 
     func all() -> [S3Connection] { Array(connections.values) }

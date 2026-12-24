@@ -5,21 +5,21 @@ import Synchronization
 
 /// One folder or file that Finder knows. Its number stays the same when it is renamed or moved, which a key can't do.
 public struct Entry: Sendable, Equatable {
-    public enum Kind: Int, Sendable { case connection = 1, bucket, folder, file }
+    public enum Kind: Int, Sendable { case connection = 1, bucket, folder, file, cluster }
 
     public var id: Int64
     /// 0 for the location itself.
     public var parent: Int64
     public var kind: Kind
+    /// Empty for a cluster.
     public var connection: String
-    /// A bucket, or one part of a key. For a connection, its ID.
+    /// A cluster, a bucket, or one part of a key. For a connection, its ID.
     public var name: String
     /// The name in Finder. Differs from `name` when macOS would see two names as the same.
     public var shown: String
     public var size: Int64 = 0
     public var modified: Date?
     public var etag = ""
-    public var isWritable: Bool
 
     public var isFolder: Bool { kind != .file }
     /// Changes with the contents.
@@ -40,10 +40,9 @@ struct Found {
     /// In whole seconds, because HEAD gives no more, and some listings do.
     var modified: Date? { didSet { modified = Self.seconds(modified) } }
     var etag = ""
-    var isWritable: Bool
 
-    init(kind: Entry.Kind, name: String, shown: String? = nil, connection: String, size: Int64 = 0, modified: Date? = nil, etag: String = "", isWritable: Bool) {
-        (self.kind, self.name, self.shown, self.connection, self.size, self.etag, self.isWritable) = (kind, name, shown, connection, size, etag, isWritable)
+    init(kind: Entry.Kind, name: String, shown: String? = nil, connection: String, size: Int64 = 0, modified: Date? = nil, etag: String = "") {
+        (self.kind, self.name, self.shown, self.connection, self.size, self.etag) = (kind, name, shown, connection, size, etag)
         self.modified = Self.seconds(modified)
     }
 
@@ -76,7 +75,7 @@ public final class FinderStore: Sendable {
                 CREATE TABLE IF NOT EXISTS items (
                     id INTEGER PRIMARY KEY AUTOINCREMENT, parent INTEGER NOT NULL, kind INTEGER NOT NULL, connection TEXT NOT NULL,
                     name TEXT NOT NULL, shown TEXT NOT NULL, fold TEXT NOT NULL, size INTEGER NOT NULL, modified REAL, etag TEXT NOT NULL,
-                    writable INTEGER NOT NULL, change INTEGER NOT NULL, deleted INTEGER NOT NULL DEFAULT 0);
+                    change INTEGER NOT NULL, deleted INTEGER NOT NULL DEFAULT 0);
                 CREATE INDEX IF NOT EXISTS byName ON items (parent, name) WHERE deleted = 0;
                 CREATE INDEX IF NOT EXISTS byFold ON items (parent, fold) WHERE deleted = 0;
                 CREATE INDEX IF NOT EXISTS byChange ON items (change);
@@ -125,14 +124,14 @@ public final class FinderStore: Sendable {
         try database.withLock { database in
             let latest = try database.change()
             var rows = try database.query("SELECT \(Database.columns), change, deleted FROM items WHERE change > ? ORDER BY change LIMIT ?", [.int(change), .int(Int64(limit + 1))]) {
-                (Database.entry($0), $0.int(11), $0.int(12) == 1)
+                (Database.entry($0), $0.int(10), $0.int(11) == 1)
             }
             guard rows.count > limit else { return (rows.map { ($0.0.id, $0.2 ? nil : $0.0) }, latest, true) }
             // Changes made together have the same number, and must not be split.
             let last = rows[limit - 1].1
             if rows[limit].1 == last {
                 if rows[0].1 < last { rows.removeAll { $0.1 >= last } } else {
-                    rows = try database.query("SELECT \(Database.columns), change, deleted FROM items WHERE change = ?", [.int(last)]) { (Database.entry($0), $0.int(11), $0.int(12) == 1) }
+                    rows = try database.query("SELECT \(Database.columns), change, deleted FROM items WHERE change = ?", [.int(last)]) { (Database.entry($0), $0.int(10), $0.int(11) == 1) }
                 }
             } else { rows.removeLast() }
             return (rows.map { ($0.0.id, $0.2 ? nil : $0.0) }, rows.last!.1, false)
@@ -169,9 +168,9 @@ public final class FinderStore: Sendable {
         try database.withLock { database in
             try database.transaction { change in
                 let shown = try database.free(found.shown ?? found.name, in: parent, except: id)
-                try database.query("UPDATE items SET parent = ?, connection = ?, name = ?, shown = ?, fold = ?, size = ?, modified = ?, etag = ?, writable = ?, change = ? WHERE id = ?",
+                try database.query("UPDATE items SET parent = ?, connection = ?, name = ?, shown = ?, fold = ?, size = ?, modified = ?, etag = ?, change = ? WHERE id = ?",
                                    [.int(parent), .text(found.connection), .text(found.name), .text(shown), .text(Self.fold(shown)), .int(found.size),
-                                    .real(found.modified?.timeIntervalSince1970), .text(found.etag), .int(found.isWritable ? 1 : 0), .int(change), .int(id)])
+                                    .real(found.modified?.timeIntervalSince1970), .text(found.etag), .int(change), .int(id)])
                 try database.passDown(from: id, change: change)
             }
             return try database.entry(id)!
@@ -192,10 +191,10 @@ private extension FinderStore.Database {
         func date(_ column: Int32) -> Date? { sqlite3_column_type(statement, column) == SQLITE_NULL ? nil : Date(timeIntervalSince1970: sqlite3_column_double(statement, column)) }
     }
 
-    static let columns = "id, parent, kind, connection, name, shown, size, modified, etag, writable, fold"
+    static let columns = "id, parent, kind, connection, name, shown, size, modified, etag, fold"
     static func entry(_ row: Row) -> Entry {
         Entry(id: row.int(0), parent: row.int(1), kind: .init(rawValue: Int(row.int(2))) ?? .file, connection: row.text(3), name: row.text(4), shown: row.text(5),
-              size: row.int(6), modified: row.date(7), etag: row.text(8), isWritable: row.int(9) == 1)
+              size: row.int(6), modified: row.date(7), etag: row.text(8))
     }
 
     func run(_ sql: String) throws {
@@ -260,22 +259,21 @@ private extension FinderStore.Database {
     func store(_ found: Found, in parent: Int64, change: Int64) throws -> Entry {
         if let old = try child(parent, found.name, isFolder: found.kind != .file, connection: found.connection) {
             // The same connection can point to another server now. Then nothing Finder has is right.
-            if parent == 0, found.kind != .file, old.etag != found.etag { try remove(old.id, change: change) } else {
-                let isSame = old.etag == found.etag && old.size == found.size && old.isWritable == found.isWritable && (old.isFolder || old.modified == found.modified)
+            if old.isFolder, old.etag != found.etag { try remove(old.id, change: change) } else {
+                let isSame = old.etag == found.etag && old.size == found.size && (old.isFolder || old.modified == found.modified)
                     && (found.shown == nil || old.shown.hasPrefix(found.shown!))
                 if isSame { return old }
                 let shown = found.shown == nil ? old.shown : try free(found.shown!, in: parent, except: old.id)
-                try query("UPDATE items SET size = ?, modified = ?, etag = ?, writable = ?, shown = ?, fold = ?, change = ? WHERE id = ?",
-                          [.int(found.size), .real(found.modified?.timeIntervalSince1970), .text(found.etag), .int(found.isWritable ? 1 : 0),
+                try query("UPDATE items SET size = ?, modified = ?, etag = ?, shown = ?, fold = ?, change = ? WHERE id = ?",
+                          [.int(found.size), .real(found.modified?.timeIntervalSince1970), .text(found.etag),
                            .text(shown), .text(FinderStore.fold(shown)), .int(change), .int(old.id)])
-                if old.isWritable != found.isWritable { try passDown(from: old.id, change: change) }
                 return try entry(old.id)!
             }
         }
         let shown = try free(found.shown ?? found.name, in: parent, except: nil)
-        try query("INSERT INTO items (parent, kind, connection, name, shown, fold, size, modified, etag, writable, change) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        try query("INSERT INTO items (parent, kind, connection, name, shown, fold, size, modified, etag, change) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                   [.int(parent), .int(Int64(found.kind.rawValue)), .text(found.connection), .text(found.name), .text(shown), .text(FinderStore.fold(shown)),
-                   .int(found.size), .real(found.modified?.timeIntervalSince1970), .text(found.etag), .int(found.isWritable ? 1 : 0), .int(change)])
+                   .int(found.size), .real(found.modified?.timeIntervalSince1970), .text(found.etag), .int(change)])
         return try entry(sqlite3_last_insert_rowid(handle))!
     }
 
@@ -299,10 +297,10 @@ private extension FinderStore.Database {
         try query(Self.below + " UPDATE items SET deleted = 1, change = ? WHERE id IN below OR id = ?", [.int(id), .int(change), .int(id)])
     }
 
-    /// Everything inside belongs to the same connection, and has the same switch.
+    /// Everything inside belongs to the same connection.
     func passDown(from id: Int64, change: Int64) throws {
         guard let entry = try entry(id) else { return }
-        try query(Self.below + " UPDATE items SET connection = ?, writable = ?, change = ? WHERE id IN below AND (connection <> ? OR writable <> ?)",
-                  [.int(id), .text(entry.connection), .int(entry.isWritable ? 1 : 0), .int(change), .text(entry.connection), .int(entry.isWritable ? 1 : 0)])
+        try query(Self.below + " UPDATE items SET connection = ?, change = ? WHERE id IN below AND connection <> ?",
+                  [.int(id), .text(entry.connection), .int(change), .text(entry.connection)])
     }
 }

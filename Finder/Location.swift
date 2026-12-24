@@ -27,8 +27,8 @@ final class Location: Sendable {
 
     private init(_ domain: String) throws {
         self.domain = domain
-        let file = try FinderFiles.database(domain), group = Bundle.main.object(forInfoDictionaryKey: "KeychainGroup") as? String ?? ""
-        sync = FinderSync(store: try FinderStore(file)) { try ConnectionStore(accessGroup: group).all().filter { $0.finderLocation == domain } }
+        let file = try FinderFiles.database(), group = Bundle.main.object(forInfoDictionaryKey: "KeychainGroup") as? String ?? ""
+        sync = FinderSync(store: try FinderStore(file)) { try ConnectionStore(accessGroup: group).all() }
     }
 
     var store: String { sync.store.id }
@@ -109,7 +109,7 @@ final class Location: Sendable {
     // MARK: Links and errors
 
     func link(_ id: Int64) -> URL {
-        guard id != 0, let place = try? sync.place(id) else { return AppLink.location(domain).url }
+        guard id != 0, let place = try? sync.place(id), !place.connection.isEmpty else { return AppLink.app.url }
         return AppLink.place(connection: place.connection, bucket: place.bucket, key: place.key).url
     }
 
@@ -128,7 +128,7 @@ final class Location: Sendable {
         case FinderProblem.kept(let entry): return NSError.fileProviderErrorForRejectedDeletion(of: item(entry)) as NSError
         case FinderProblem.notEmpty: return stop(.directoryNotEmpty)
         case FinderProblem.excluded: return stop(.excludedFromSync)
-        case FinderProblem.readOnly: return stop(.cannotSynchronize, "Changes in Finder are off for this connection. You can allow them in the settings of ODF S3.")
+        case FinderProblem.readOnly: return stop(.cannotSynchronize, "You can add files only in a bucket.")
         case FinderProblem.tooLarge: return stop(.cannotSynchronize, "This folder has more than \(FinderSync.folderLimit.formatted()) objects. Finder cannot rename or move it.")
         case is CertificateProblem: return stop(.notAuthenticated)
         case let problem as S3Problem:

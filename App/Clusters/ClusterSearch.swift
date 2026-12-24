@@ -48,7 +48,6 @@ final class ClusterSearch: Identifiable {
         app.save(session.cluster)
         for found in report.connections {
             guard var connection = earlier(found) else { continue }
-            connection.showsInFinder = connection.isInFinder
             connection.source = source(found)
             try? app.save(connection)
         }
@@ -115,7 +114,6 @@ final class ClusterSearch: Identifiable {
                     name: twins ? "\(found.name) (\(found.namespace))" : found.name, cluster: session.cluster.name, endpoint: endpoint,
                     region: found.region ?? "us-east-1", accessKey: keys.access, secretKey: keys.secret, bucket: found.bucket)
                 connection.source = source(found)
-                connection.showsInFinder = false
                 if app.cluster(session.cluster.id) == nil { saveCluster() }
                 try app.save(connection)
                 chosen.remove(found.id)

@@ -116,6 +116,7 @@ BUCKETS = {
     "build-artifacts": ARTIFACTS,
     "many-objects": {f"events/{i:06}.json": (b'{"n": %d}' % i, "application/json", None) for i in range(25000)},
     "empty": {},
+    "odf-s3-finder-check": {},
     "reports": {"q3.pdf": (b"%PDF-1.4", "application/pdf", None)},   # may not be listed
     "slow": {"late.txt": (b"late\n", "text/plain", None)},           # takes 8 seconds
     "busy": {"ok.txt": (b"ok\n", "text/plain", None)},               # every first answer is 503

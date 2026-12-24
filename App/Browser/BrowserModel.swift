@@ -226,7 +226,7 @@ final class BrowserModel {
     /// Opens what a link from Finder names, and selects the object.
     func show(_ link: AppLink) {
         switch link {
-        case .location(let name): if let first = app.connections.first(where: { $0.isInFinder && $0.finderLocation == name }) { open(first.id) }
+        case .app: break
         case .place(let id, let bucket, let key):
             guard let connection = app.connection(id) else { return }
             open(id)
@@ -378,7 +378,7 @@ struct ObjectLocation: Equatable {
 }
 
 enum Preference {
-    static let opensInspector = "opensInspector", opensLog = "opensLog", previewLimit = "previewLimitMB", viewStyle = "viewStyle"
+    static let opensInspector = "opensInspector", opensLog = "opensLog", previewLimit = "previewLimitMB", viewStyle = "viewStyle", showsInFinder = "showsInFinder"
 }
 
 enum Clipboard {

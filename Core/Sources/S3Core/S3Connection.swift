@@ -36,10 +36,6 @@ public struct S3Connection: Codable, Identifiable, Sendable, Equatable {
     public var openedBuckets: [String]?
     /// Where on a cluster the keys came from, so they can be fetched again.
     public var source: ClusterSource?
-    /// Nil for connections saved before there was a choice.
-    public var showsInFinder: Bool?
-    /// The "Allow changes" switch for Finder. Has no effect in the app.
-    public var allowsFinderChanges: Bool?
 
     public init(id: String = UUID().uuidString, name: String, cluster: String? = nil, endpoint: URL,
                 region: String = "us-east-1", accessKey: String, secretKey: String, bucket: String? = nil,
@@ -55,13 +51,6 @@ public struct S3Connection: Codable, Identifiable, Sendable, Equatable {
         self.usesPathStyle = usesPathStyle
         self.acceptedCertificates = acceptedCertificates
     }
-
-    /// Milestone 0 put its one connection in Finder without a switch, so that one stays there.
-    public var isInFinder: Bool { showsInFinder ?? (cluster != nil && source == nil) }
-
-    public var isWritableInFinder: Bool { isInFinder && allowsFinderChanges == true }
-    /// The location in Finder. The app never gives a cluster the name "Other".
-    public var finderLocation: String { cluster ?? "Other" }
 
     public var host: String { endpoint.host() ?? "" }
     public var port: Int { endpoint.port ?? (endpoint.scheme == "http" ? 80 : 443) }

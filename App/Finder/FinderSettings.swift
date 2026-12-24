@@ -1,32 +1,19 @@
-import S3Core
+import AppKit
 import SwiftUI
 
 struct FinderSettings: View {
     @Environment(AppModel.self) private var app
-    @State private var problem: String?
+    @AppStorage(Preference.showsInFinder) private var isShown = true
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
+            Toggle("Show my buckets in Finder", isOn: $isShown).onChange(of: isShown) { app.updateFinder() }
+            Text("ODF S3 is in the Finder sidebar, under Locations. Each cluster is a folder there, with its buckets in it.")
+                .fixedSize(horizontal: false, vertical: true)
             Text("Files download when you open them. Copies stay on this Mac until macOS needs the space or you remove them.")
                 .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            Table(app.connections) {
-                TableColumn("Connection") { Text($0.name).lineLimit(1).help($0.name) }
-                TableColumn("From") { Text($0.cluster ?? "Added by hand").foregroundStyle(.secondary).lineLimit(1) }
-                TableColumn("In Finder") { connection in
-                    toggle("Show \(connection.name) in Finder", connection.isInFinder) {
-                        // Showing it again starts without changes.
-                        change(connection, shows: $0, allows: false)
-                    }
-                }
-                .width(80)
-                TableColumn("Allow changes") { connection in
-                    toggle("Let Finder change \(connection.name)", connection.isWritableInFinder) { change(connection, shows: true, allows: $0) }
-                        .disabled(!connection.isInFinder)
-                }
-                .width(100)
-            }
             DetailBox {
-                Label { Text("**Finder does not ask before it deletes.** A file that you delete in Finder is also gone from S3.").fixedSize(horizontal: false, vertical: true) }
+                Label { Text("**Changes in Finder also change S3.** Finder asks before it deletes. It does not ask before a move or a new name.").fixedSize(horizontal: false, vertical: true) }
                     icon: { Image(systemName: "exclamationmark.triangle").foregroundStyle(.orange) }
             }
             if let kept = app.finder.kept {
@@ -39,18 +26,10 @@ struct FinderSettings: View {
                     }
                 }
             }
-            if let problem = problem ?? app.finder.problem { Text(problem).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true) }
+            if let problem = app.finder.problem { Text(problem).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true) }
+            Spacer()
         }
         .padding(20)
-    }
-
-    private func toggle(_ label: String, _ isOn: Bool, _ set: @escaping @MainActor @Sendable (Bool) -> Void) -> some View {
-        Toggle(label, isOn: Binding(get: { isOn }, set: set)).toggleStyle(.checkbox).labelsHidden()
-    }
-
-    private func change(_ connection: S3Connection, shows: Bool, allows: Bool) {
-        var changed = connection
-        (changed.showsInFinder, changed.allowsFinderChanges) = (shows, allows)
-        do { try app.save(changed); problem = nil } catch { problem = "The Keychain did not save this. \(error.localizedDescription)" }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
