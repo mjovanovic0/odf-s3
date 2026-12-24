@@ -170,6 +170,15 @@ struct BrowserCommands: Commands {
             }
         }
         if options["--tags"] != nil { browser.editTags() }
+        if let number = options["--press"]?.first.flatMap(Int.init) {
+            // Presses the real button, as a click does. SwiftUI gives AppKit no names, so buttons go by their order in the sheet.
+            func buttons(_ view: NSView) -> [NSButton] { ((view as? NSButton).map { [$0] } ?? []) + view.subviews.flatMap(buttons) }
+            let found = NSApp.windows.first(where: \.isSheet)?.contentView.map(buttons) ?? []
+            var tags: [String] { if case .tags(let editor) = browser.dialog { editor.tags.map(\.key) } else { [] } }
+            let before = tags
+            if found.indices.contains(number) { found[number].performClick(nil) }
+            FileHandle.standardError.write(Data("press \(number) of \(found.count): \(before) -> \(tags)\n".utf8))
+        }
         if case .tags(let editor) = browser.dialog {
             await wait { !editor.isBusy }
             if let tag = options["--tag"] {

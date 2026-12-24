@@ -291,6 +291,9 @@ final class TagEditor {
         if tags.isEmpty { tags = [Tag()] }
     }
 
+    /// Takes the ID, not the row: a row reads `tags` again, and Swift stops the app when that happens during the removal.
+    func remove(_ id: Tag.ID) { tags.removeAll { $0.id == id } }
+
     /// Returns true when the tags are saved. S3 replaces all tags at once, so changes of others are looked for first.
     func save(overTheirs: Bool = false) async -> Bool {
         guard mistake == nil else { return false }
@@ -332,7 +335,7 @@ struct TagSheet: View {
                         GridRow {
                             TextField("Key", text: $tag.key)
                             TextField("Value", text: $tag.value)
-                            Button("Remove tag \(tag.key)", systemImage: "minus.circle") { editor.tags.removeAll { $0.id == tag.id } }.labelStyle(.iconOnly).buttonStyle(.borderless)
+                            Button("Remove tag \(tag.key)", systemImage: "minus.circle") { editor.remove(tag.id) }.labelStyle(.iconOnly).buttonStyle(.borderless)
                         }
                     }
                 }
