@@ -29,6 +29,7 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: net.jovanovich.odf-s3
         PRODUCT_NAME: ODF S3
         PRODUCT_MODULE_NAME: ODFS3
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
     info:
       path: App/Info.plist
       properties: &shared
