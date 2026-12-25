@@ -127,6 +127,13 @@ BUCKETS["versioned"] = {   # keeps old versions, and nobody may change locked/
     "docs/b.txt": (b"b\n", "text/plain", None),
     "locked/keep.txt": (b"keep\n", "text/plain", None),
 }
+# A backup that stopped 9 days ago.
+BACKUPS = {f"{folder}/{day:03}.dump": (b"x" * size * (day % 5 + 3), "application/octet-stream", None)
+           for folder, size in [("database/full", 9000), ("database/logs", 2500), ("registry", 4000), ("etcd", 900), ("config", 60)] for day in range(9, 40)}
+BUCKETS["backups"] = BACKUPS
+# Like build-artifacts, with some differences.
+BUCKETS["artifacts-copy"] = {k: v for k, v in ARTIFACTS.items() if k.startswith(R) and "ui" not in k and "12/" not in k and k != R + "checksums.txt"} | {
+    R + "manifest.json": (MANIFEST.replace(b"4fa81c2", b"77e0b1d"), "application/json", None), R + "old.txt": (b"old\n", "text/plain", None)}
 TAGS = {("build-artifacts", R + "manifest.json"): {"team": "platform", "keep-until": "2027-06-30"}}
 UPLOADS = {}
 META = {}
@@ -134,6 +141,17 @@ MODIFIED = {}
 CHANGE = threading.Lock()
 SORTED = {name: sorted(keys, key=lambda k: k.encode()) for name, keys in BUCKETS.items()}
 seen_busy = set()
+
+# Old versions of the bucket "versioned", the newest first: (id, contents or None for a deletion, date).
+TODAY = datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0)
+ago = lambda days: TODAY - datetime.timedelta(days=days)
+for name in BACKUPS:
+    MODIFIED["backups", name] = ago(int(name[-8:-5]))
+VERSIONS = {key: [("first", BUCKETS["versioned"][key], ago(20))] for key in SORTED["versioned"]}
+VERSIONS["docs/a.txt"] = [("a3", BUCKETS["versioned"]["docs/a.txt"], ago(2)), ("a2", (b"a, second\n", "text/plain", None), ago(5)), ("a1", (b"a, first\n", "text/plain", None), ago(20))]
+VERSIONS["docs/users.csv"] = [("gone", None, ago(3)), ("u1", (b"name;city\nAna;Zagreb\n", "text/csv", None), ago(20))]
+for name in SORTED["versioned"]:
+    MODIFIED["versioned", name] = VERSIONS[name][0][2]
 
 
 def modified(bucket, key):
@@ -179,6 +197,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
             TAGS.pop((bucket, key), None)
             META[bucket, key] = meta or {}
             MODIFIED[bucket, key] = datetime.datetime.now(datetime.timezone.utc)
+            if bucket == "versioned":
+                old = VERSIONS.setdefault(key, [])
+                old.insert(0, (f"v{len(old) + 1}", value, MODIFIED[bucket, key]))
         return True
 
     def meta(self):
@@ -213,7 +234,15 @@ class Handler(http.server.BaseHTTPRequestHandler):
             UPLOADS[query["uploadId"]]["parts"][int(query["partNumber"])] = body
             return self.answer(200, headers=[("ETag", etag)])
         if source := self.headers.get("x-amz-copy-source"):
+            source, _, version = source.partition("?versionId=")
             source_bucket, _, source_key = unquote(source).lstrip("/").partition("/")
+            if version:
+                found = [v for i, v, _ in VERSIONS.get(source_key, []) if i == unquote(version) and v]
+                if source_bucket != "versioned" or not found:
+                    return self.fail(404, "NoSuchVersion", "The version does not exist")
+                if not self.store(bucket, key, found[0]):
+                    return self.fail(403, "AccessDenied", "Access Denied")
+                return self.answer(200, b"<?xml version='1.0'?><CopyObjectResult><ETag>x</ETag></CopyObjectResult>", [("Content-Type", "application/xml")])
             if source_key not in BUCKETS.get(source_bucket, {}):
                 return self.fail(404, "NoSuchKey", "The key does not exist")
             tags = TAGS.get((source_bucket, source_key))
@@ -287,16 +316,19 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.fail(404, "NoSuchBucket", "The bucket does not exist")
         if "versioning" in query:
             return self.answer(200, f"<?xml version='1.0'?><VersioningConfiguration>{'<Status>Enabled</Status>' if name == 'versioned' else ''}</VersioningConfiguration>".encode())
+        if "versions" in query:
+            return self.versions(name, query)
         if "uploads" in query:   # For the checks: how many uploads were left unfinished.
             return self.answer(200, "".join(f"<Upload><UploadId>{u}</UploadId></Upload>" for u in UPLOADS).join(["<ListMultipartUploadsResult>", "</ListMultipartUploadsResult>"]).encode())
         if not key:
             return self.list(name, query)
-        if key not in BUCKETS[name]:
+        old = next((v for i, v, _ in VERSIONS.get(key, []) if name == "versioned" and i == query.get("versionId")), None)
+        if key not in BUCKETS[name] and not old:
             return self.fail(404, "NoSuchKey", "The key does not exist")
         if "tagging" in query:
             rows = "".join(f"<Tag><Key>{escape(k)}</Key><Value>{escape(v)}</Value></Tag>" for k, v in TAGS.get((name, key), {}).items())
             return self.answer(200, f"<?xml version='1.0'?><Tagging><TagSet>{rows}</TagSet></Tagging>".encode())
-        body, kind, encoding = BUCKETS[name][key]
+        body, kind, encoding = old or BUCKETS[name][key]
         etag = '"' + hashlib.md5(body).hexdigest() + '"'
         headers = [("ETag", etag), ("Last-Modified", modified(name, key).strftime("%a, %d %b %Y %H:%M:%S GMT")), *META.get((name, key), {"x-amz-meta-team": "platform"}).items()]
         if kind:
@@ -313,6 +345,21 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.answer(200, body, headers)
 
     do_HEAD = do_GET
+
+    def versions(self, bucket, query):
+        prefix, limit = query.get("prefix", ""), min(int(query.get("max-keys", 1000)), 3)   # Small pages, so that the checks need several.
+        source = VERSIONS if bucket == "versioned" else {k: [("null", v, modified(bucket, k))] for k, v in BUCKETS[bucket].items()}
+        every = [(k, *v, n == 0) for k in sorted(source) if k.startswith(prefix) for n, v in enumerate(source[k])]
+        if marker := query.get("key-marker"):
+            start = next((n + 1 for n, v in enumerate(every) if v[0] == marker and v[1] == query.get("version-id-marker")), len(every))
+            every = every[start:]
+        page, more = every[:limit], len(every) > limit
+        rows = "".join(f"<{'Version' if v else 'DeleteMarker'}><Key>{escape(k)}</Key><VersionId>{i}</VersionId><IsLatest>{'true' if latest else 'false'}</IsLatest>"
+                       f"<LastModified>{date.strftime('%Y-%m-%dT%H:%M:%S.000Z')}</LastModified>{f'<Size>{len(v[0])}</Size>' if v else ''}</{'Version' if v else 'DeleteMarker'}>"
+                       for k, i, v, date, latest in page)
+        marker = f"<NextKeyMarker>{escape(page[-1][0])}</NextKeyMarker><NextVersionIdMarker>{page[-1][1]}</NextVersionIdMarker>" if more else ""
+        self.answer(200, f"<?xml version='1.0'?><ListVersionsResult><IsTruncated>{'true' if more else 'false'}</IsTruncated>{marker}{rows}</ListVersionsResult>".encode(),
+                    [("Content-Type", "application/xml")])
 
     def list(self, bucket, query):
         prefix, limit, after = query.get("prefix", ""), int(query.get("max-keys", 1000)), query.get("continuation-token", "")

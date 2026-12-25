@@ -44,6 +44,7 @@ extension BrowserModel {
         if clicked.kind == .bucket {
             add("Copy name") { Clipboard.copy(selected.map(\.name).joined(separator: "\n")) }
             add("Copy S3 URI") { Clipboard.copy(selected.map { "s3://\($0.name)" }.joined(separator: "\n")) }
+            if !several { add("Compare with…") { browser.compareFolder(bucket: clicked.name, prefix: "") } }
             if !several, browser.connection?.openedBuckets?.contains(clicked.name) == true {
                 menu.addItem(.separator())
                 add("Remove from this list") { browser.forgetBucket(clicked.name) }
@@ -54,6 +55,12 @@ extension BrowserModel {
             add(several ? "Copy S3 URIs" : "Copy S3 URI") { Clipboard.copy(selected.map { "s3://\(bucket)/\($0.id)" }.joined(separator: "\n")) }
             guard let chosen else { return }
             menu.addItem(.separator())
+            if !several, clicked.object == nil { add("Search in this folder…") { browser.searchObjects(in: clicked.id) } }
+            if !several, clicked.object == nil {
+                add("Compare with…") { browser.compareFolder(prefix: clicked.id) }
+                add(browser.app.follows.item(chosen.connection.id, bucket, clicked.id) == nil ? "Follow" : "Stop following") { browser.toggleFollow(clicked.id) }
+            }
+            if chosen.objects.count == 2, chosen.folders.isEmpty { add("Compare") { browser.compareObjects(chosen.objects) } }
             if !several, let location { add("Edit tags") { browser.editTags(location) } }
             add(several ? "Delete \(selected.count) items" : "Delete") { browser.delete(chosen) }
         }

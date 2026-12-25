@@ -19,11 +19,12 @@ final class PreviewPanel: NSObject, NSWindowDelegate {
         if isOpen, model.location == location { panel?.close() } else { show(location, in: browser) }
     }
 
-    func show(_ location: ObjectLocation, in browser: BrowserModel) {
+    /// - Parameter line: opens a text at this line.
+    func show(_ location: ObjectLocation, in browser: BrowserModel, line: Int? = nil) {
         self.browser = browser
         let panel = panel ?? makePanel()
         self.panel = panel
-        model.show(location, app: browser.app)
+        model.show(location, app: browser.app, line: line)
         setTitle()
         if !panel.isVisible, let main = NSApp.keyWindow, let screen = main.screen {
             let size = panel.frame.size, visible = screen.visibleFrame
@@ -183,7 +184,7 @@ struct PreviewView: View {
             }
         case .text(let text):
             if text.raw.isEmpty { Text("This file is empty").foregroundStyle(.secondary) }
-            else { CodeView(text: showsRaw ? text.raw : text.formatted ?? text.raw, kind: text.kind, folding: folding) }
+            else { CodeView(text: showsRaw ? text.raw : text.formatted ?? text.raw, kind: text.kind, folding: folding, firstLine: text.firstLine, target: text.target) }
         case .markdown(let source):
             if showsRaw { CodeView(text: source, kind: .markdown, folding: folding) } else { MarkdownView(source: source) }
         case .table(let rows, let kind):

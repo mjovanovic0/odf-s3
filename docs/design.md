@@ -17,6 +17,7 @@ With version 1, a user only needs a kubeconfig. They can then use each ODF bucke
 - Preview files with the space bar, as in Finder
 - Show the saved buckets in Finder, under Locations
 - Upload, delete and edit tags
+- See the size and age of a bucket, search in objects, compare folders, see old versions and follow a folder
 - Let AI assistants on this Mac read the buckets that the user selects
 - Open a bucket by name when the key cannot list buckets
 - Designed error, empty and loading states on every screen
@@ -27,7 +28,8 @@ With version 1, a user only needs a kubeconfig. They can then use each ODF bucke
 
 - Changing anything on a cluster, including creating bucket claims
 - Sharing connections as files
-- Bucket policy and lifecycle views, and bucket comparison
+- Bucket policy and lifecycle views
+- A list of the workloads that use a bucket, and queries on data files
 - Importing a certificate authority inside the app; one added to the macOS Keychain works
 - Windows and Linux
 
@@ -111,11 +113,11 @@ A read-only check of a real cluster with ODF 4.22 supports this design.
 The window opens with only two parts: the sidebar and the object list. The inspector and request log are hidden until the user opens them, and all configuration is in Settings.
 
 - **Sidebar.** Connections grouped by cluster, with manual ones under Other. In each cluster, a connection that opens all buckets is first. A **+** button at the bottom adds an OpenShift cluster or an S3 connection.
-- **Top of the page.** The path, and below it the name of the open bucket or folder with its server. View, Download and Upload are beside the name.
+- **Top of the page.** The path, and below it the name of the open bucket or folder with its server. View, Download and Upload are beside the name. Below it, a bucket has the tabs Objects, Overview and Versions.
 - **Toolbar.** Filter, and buttons for the inspector and request log.
 - **View.** Icons, List, Columns and Gallery, as in Finder. The user changes it at the top of the page or in the View menu. Cmd+1 to Cmd+4 do the same. The app remembers the choice.
 - **Columns, Gallery and Icons.** Columns opens each folder beside the one before it and shows the details of a selected object last. Gallery shows a large preview above a strip of objects. Icons show the file type, not the contents. For a thumbnail, the app must download each object in view.
-- **Right-click menu.** Preview, Download, Copy key, Copy S3 URI, Edit tags and Delete.
+- **Right-click menu.** Preview, Download, Copy key, Copy S3 URI, Edit tags and Delete. A folder also has Search, Compare and Follow. Two selected objects have Compare.
 - **Object list.** Folders come from key prefixes. Pages load as the user scrolls, so a bucket with millions of keys opens as fast as a small one.
 - **Inspector.** Metadata, size, ETag, storage class and a small preview.
 - **Request log.** Operation, status, duration and error for each call, with a **Copy as AWS CLI** action that leaves the keys out. It also shows if the app or an assistant sent the request.
@@ -144,6 +146,17 @@ Pressing Space on a selected object opens a preview, as in Finder. Space or Esca
 - **Broken files.** Invalid JSON or YAML opens as raw text, with the line of the first error.
 - **Safety.** Previews never run scripts or load remote images. Temporary copies are deleted when the preview closes.
 
+### Overview, search, compare, versions and follow
+
+These parts show more than one folder at a time. They are drawn in `docs/screens/24-insights.html`. Nothing here runs until the user asks for it.
+
+- **Overview.** The app lists the full bucket. Then it shows the size, the number of objects, the newest object and the unfinished uploads. A map shows which folders use the space. If a bucket got new objects each day and then none, the app says so. The app keeps the result until the user quits.
+- **Search in objects.** Cmd+Shift+F looks for a text in all text files of a folder, also in gzip files. The app asks before it reads more than 1 GB. It stops after 1,000 matches. A click opens the preview at that line.
+- **Compare.** The app compares two folders, also on two servers. It uses the size and then the ETag, and says “Not sure” if they do not show the result. For two text files, it shows the lines that differ.
+- **Copy missing objects.** This is part of Compare. The data goes through this Mac. The app asks first and never replaces an object. It does not copy tags.
+- **Versions.** For a bucket that keeps old versions, a slider shows the folder at an earlier time. The user can download or restore an old version. A restore stores it again as the newest one. If versioning is suspended, a restore can lose data, so the app does not offer it.
+- **Follow.** The app looks at a folder each 30 seconds while it is open. It marks new objects and shows a macOS notification. It follows folders with at most 10,000 objects. After the user quits, it follows nothing.
+
 ## Finder integration
 
 Finder shows all saved buckets in one location named ODF S3. The files open in any Mac app. One switch in Settings hides the location.
@@ -171,7 +184,7 @@ An AI assistant on this Mac can list and read objects. For this, the app is also
 
 - **Off at first.** The user turns it on in Settings and selects each bucket. A new bucket is never selected automatically. A change works immediately, also for an assistant that is already open.
 - **Only reading.** There are four tools: list buckets, list objects, object details and read object. No tool changes anything, and no tool uses a cluster.
-- **Limits.** A listing gives 200 rows for each call. A read gives 256 KB of text for each call. The assistant cannot read objects that are not text.
+- **Limits.** A listing gives 200 rows for each call. A read gives 256 KB of text for each call. The app unpacks gzip text, but only the first 64 MB. The assistant cannot read objects that are not text.
 - **No keys.** The app signs each request itself. The assistant gets only the answer.
 - **Certificates.** As in Finder, the app cannot ask the user. So the certificate must be one that macOS trusts or that the user marked "Always trust".
 - **Request log.** The app keeps the last 1,000 requests of assistants in a file on this Mac. It deletes the file when the user turns off the switch.

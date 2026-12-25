@@ -8,6 +8,20 @@ public struct DeleteFailure: Sendable {
     public var error: any Error
 }
 
+/// One state of an object in a bucket with versioning, or the note that someone deleted it.
+public struct S3Version: Sendable, Equatable {
+    public var key: String
+    public var versionID: String
+    public var modified: Date
+    public var size: Int64
+    public var isLatest: Bool
+    public var isDeletion: Bool
+
+    public init(key: String, versionID: String, modified: Date, size: Int64, isLatest: Bool, isDeletion: Bool) {
+        (self.key, self.versionID, self.modified, self.size, self.isLatest, self.isDeletion) = (key, versionID, modified, size, isLatest, isDeletion)
+    }
+}
+
 /// Calls that change objects, and the ones that prepare a change.
 extension S3Service {
     // MARK: Preparing
@@ -120,17 +134,60 @@ extension S3Service {
 
     /// Copies an object on the server, with its metadata and tags.
     public func copy(bucket: String, key: String, toBucket: String, toKey: String) async throws {
-        let plain = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~/")
-        let source = "\(bucket)/\(key)".addingPercentEncoding(withAllowedCharacters: plain) ?? ""
+        let source = Self.copySource(bucket, key)
         _ = try await perform("CopyObject", toBucket, toKey, options: ["--key", toKey, "--copy-source", source]) {
             try await client.copyObject(input: CopyObjectInput(bucket: toBucket, copySource: source, key: toKey))
         }
     }
 
-    /// Uploads that were started and neither finished nor aborted. For the checks.
-    package func unfinishedUploads(bucket: String, prefix: String = "") async throws -> Int {
-        try await perform("ListMultipartUploads", bucket, prefix) {
-            try await client.listMultipartUploads(input: ListMultipartUploadsInput(bucket: bucket, prefix: prefix)).uploads?.count ?? 0
+    /// Stores an old version again, as the newest one. The versions that are there stay.
+    public func restore(bucket: String, key: String, versionID: String) async throws {
+        let source = Self.copySource(bucket, key) + "?versionId=" + (versionID.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? "")
+        _ = try await perform("CopyObject", bucket, key, options: ["--key", key, "--copy-source", source]) {
+            try await client.copyObject(input: CopyObjectInput(bucket: bucket, copySource: source, key: key))
+        }
+    }
+
+    private static func copySource(_ bucket: String, _ key: String) -> String {
+        let plain = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~/")
+        return "\(bucket)/\(key)".addingPercentEncoding(withAllowedCharacters: plain) ?? ""
+    }
+
+    /// How many uploads were started and neither finished nor aborted. Their parts use space, but no listing shows them.
+    public func unfinishedUploads(bucket: String, prefix: String = "") async throws -> Int {
+        var count = 0, key: String?, upload: String?
+        while true {
+            let output = try await perform("ListMultipartUploads", bucket, prefix) { [key, upload] in
+                try await client.listMultipartUploads(input: ListMultipartUploadsInput(bucket: bucket, keyMarker: key, prefix: prefix, uploadIdMarker: upload))
+            }
+            count += output.uploads?.count ?? 0
+            guard output.isTruncated == true, output.nextKeyMarker != key || output.nextUploadIdMarker != upload else { return count }
+            (key, upload) = (output.nextKeyMarker, output.nextUploadIdMarker)
+        }
+    }
+
+    /// Every version under a prefix, page by page. The versions of one key are together, the newest first.
+    public func listVersions(bucket: String, prefix: String, onPage: @Sendable ([S3Version]) async throws -> Void) async throws {
+        var key: String?, version: String?
+        while true {
+            var options = ["--no-paginate", "--prefix", prefix]
+            if let key { options += ["--key-marker", key] }
+            if let version { options += ["--version-id-marker", version] }
+            let output = try await perform("ListObjectVersions", bucket, prefix, options: options) { [key, version] in
+                try await client.listObjectVersions(input: ListObjectVersionsInput(bucket: bucket, keyMarker: key, prefix: prefix, versionIdMarker: version))
+            }
+            let stored = (output.versions ?? []).compactMap { item -> S3Version? in
+                guard let key = item.key, let id = item.versionId, let date = item.lastModified else { return nil }
+                return S3Version(key: key, versionID: id, modified: date, size: Int64(item.size ?? 0), isLatest: item.isLatest ?? false, isDeletion: false)
+            }
+            let deletions = (output.deleteMarkers ?? []).compactMap { item -> S3Version? in
+                guard let key = item.key, let id = item.versionId, let date = item.lastModified else { return nil }
+                return S3Version(key: key, versionID: id, modified: date, size: 0, isLatest: item.isLatest ?? false, isDeletion: true)
+            }
+            try await onPage((stored + deletions).filter { $0.key.hasPrefix(prefix) })
+            try Task.checkCancellation()
+            guard output.isTruncated == true, output.nextKeyMarker != key || output.nextVersionIdMarker != version else { return }
+            (key, version) = (output.nextKeyMarker, output.nextVersionIdMarker)
         }
     }
 

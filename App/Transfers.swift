@@ -8,7 +8,7 @@ enum TransferProblem: String, Error {
     case sameKey = "Another file in this upload has the same key"
     case unreadable = "The app cannot read this file or folder"
     case linkToFolder = "The app does not follow links to folders"
-    case appeared = "Someone stored an object with this key after you started the upload"
+    case appeared = "Someone stored an object with this key after you started"
     case noFiles = "There are no files to upload"
     case noObjects = "There are no objects to download"
 }
@@ -16,7 +16,7 @@ enum TransferProblem: String, Error {
 /// One upload, delete or download of any number of objects.
 @MainActor @Observable
 final class Transfer: Identifiable {
-    enum Action { case upload, delete, download }
+    enum Action { case upload, delete, download, copy, restore }
     enum State { case preparing, running, done, cancelled, failed }
 
     struct Item: Sendable {
@@ -26,6 +26,8 @@ final class Transfer: Identifiable {
         var file: URL?
         /// The user agreed to replace what is there.
         var replaces = false
+        /// The old version to use.
+        var versionID: String?
         /// When the app last looked if the key is free.
         var checked = Date.distantPast
     }
@@ -66,7 +68,7 @@ final class Transfer: Identifiable {
     var bytes: Int64 { finishedBytes + partial.values.reduce(0, +) }
     var fraction: Double? {
         guard state == .running, total > 0 else { return nil }
-        return action == .delete || totalBytes == 0 ? Double(done + failures.count) / Double(total) : min(1, Double(bytes) / Double(totalBytes))
+        return action == .delete || action == .restore || totalBytes == 0 ? Double(done + failures.count) / Double(total) : min(1, Double(bytes) / Double(totalBytes))
     }
     var retryable: [Item] { failures.filter { !($0.error is TransferProblem) }.map(\.item) }
     var place: String { "\(bucket) on \(connection.cluster ?? connection.name)" }
@@ -91,6 +93,14 @@ final class Transfer: Identifiable {
             let names = renamed == 0 ? "" : ". \(renamed.formatted()) \(renamed == 1 ? "has a new name" : "have new names"), because macOS cannot use the names in the bucket."
             return "Downloaded \(things) to \(result.lastPathComponent)\(names)"
         case (.download, .cancelled): return "Download cancelled. The app saved \(done.formatted()) of \(things)"
+        case (.copy, .preparing), (.copy, .running): return "Copying \(things) to \(name)"
+        case (.copy, .done): return "Copied \(things) to \(name)"
+        case (.copy, .cancelled): return "Copy cancelled. The app copied \(done.formatted()) of \(things)"
+        case (.copy, .failed): return "The app did not copy \(failures.count.formatted()) of \(things)"
+        case (.restore, .preparing), (.restore, .running): return "Restoring \(things) in \(bucket)"
+        case (.restore, .done): return "Restored \(things) in \(bucket)"
+        case (.restore, .cancelled): return "Restore cancelled. The app restored \(done.formatted()) of \(things)"
+        case (.restore, .failed): return "The app did not restore \(failures.count.formatted()) of \(things)"
         case (.download, .failed): return "The app did not download \(failures.count.formatted()) of \(things)"
         }
     }
@@ -99,8 +109,8 @@ final class Transfer: Identifiable {
     var progressText: String {
         guard state == .running else { return total == 0 ? "" : "\(total.formatted()) found" }
         var parts: [String] = []
-        if total > 1, action != .upload { parts.append("\(done.formatted()) of \(total.formatted())" + (action == .download ? " objects" : "")) }
-        if action != .delete { parts.append("\(size(bytes)) of \(size(totalBytes))") }
+        if total > 1, action != .upload { parts.append("\(done.formatted()) of \(total.formatted())" + (action == .download || action == .copy ? " objects" : "")) }
+        if action != .delete, action != .restore { parts.append("\(size(bytes)) of \(size(totalBytes))") }
         let elapsed = Date.now.timeIntervalSince(started)
         if let fraction, fraction > 0, elapsed > 1 {
             let left = Duration.seconds((elapsed / fraction * (1 - fraction)).rounded(.up))
@@ -222,11 +232,48 @@ final class Transfers {
         start(objects)
     }
 
+    /// Copies objects between two folders, through this Mac. Never replaces an object.
+    func copy(_ objects: [S3Object], from source: ComparePlace, to target: ComparePlace) {
+        func start(_ items: [Transfer.Item]) {
+            let transfer = Transfer(.copy, target.connection, bucket: target.bucket, name: target.folder, prefix: target.prefix)
+            transfer.retry = { start($0 ?? items) }
+            let folder = try? TemporaryFiles.make()
+            run(transfer, batch: 1, parallel: 3) { items } work: { items, progress in
+                guard let item = items.first else { return [] }
+                guard let folder else { throw CocoaError(.fileWriteNoPermission) }
+                let file = folder.appending(path: UUID().uuidString)
+                defer { try? FileManager.default.removeItem(at: file) }
+                let object = try await source.service.download(bucket: source.bucket, key: source.prefix + item.key.dropFirst(target.prefix.count), to: file)
+                // As late as possible, because the download can take long.
+                if try await target.service.existing(bucket: target.bucket, key: item.key) != nil { throw TransferProblem.appeared }
+                try await target.service.upload(file, bucket: target.bucket, key: item.key, contentType: object.contentType,
+                                                contentEncoding: object.isEncoded ? object.contentEncoding : nil, metadata: object.metadata, progress: progress)
+                return []
+            } finish: { if let folder { try? FileManager.default.removeItem(at: folder) } }
+        }
+        start(objects.map { .init(key: target.prefix + $0.key.dropFirst(source.prefix.count), size: $0.size) })
+    }
+
+    /// Stores old versions again, on the server.
+    func restore(_ versions: [S3Version], from chosen: ChosenRows) {
+        let service = chosen.service, bucket = chosen.bucket
+        func start(_ items: [Transfer.Item]) {
+            let transfer = Transfer(.restore, chosen.connection, bucket: bucket, name: bucket, prefix: chosen.prefix)
+            transfer.retry = { start($0 ?? items) }
+            run(transfer, batch: 1, parallel: 4) { items } work: { items, _ in
+                guard let item = items.first, let version = item.versionID else { return [] }
+                try await service.restore(bucket: bucket, key: item.key, versionID: version)
+                return []
+            }
+        }
+        start(versions.map { .init(key: $0.key, size: $0.size, versionID: $0.versionID) })
+    }
+
     /// Saves one object. Replaces `target`, because the save panel asked about that.
-    func download(_ source: ObjectLocation, with service: S3Service, to target: URL) {
+    func download(_ source: ObjectLocation, versionID: String? = nil, with service: S3Service, to target: URL) {
         download(source.connection, service, source.bucket, name: source.name, near: target, replaces: true) { transfer in
             transfer.result = target
-            return [.init(key: source.key, size: try await service.head(bucket: source.bucket, key: source.key).size, file: target)]
+            return [.init(key: source.key, size: try await service.head(bucket: source.bucket, key: source.key, versionID: versionID).size, file: target, versionID: versionID)]
         }
     }
 
@@ -282,7 +329,7 @@ final class Transfers {
                 guard let part else { throw CocoaError(.fileWriteNoPermission) }
                 let temporary = part.appending(path: UUID().uuidString)
                 defer { try? manager.removeItem(at: temporary) }
-                try await service.download(bucket: bucket, key: item.key, to: temporary, progress: progress)
+                try await service.download(bucket: bucket, key: item.key, versionID: item.versionID, to: temporary, progress: progress)
                 if replaces, manager.fileExists(atPath: file.path) { _ = try manager.replaceItemAt(file, withItemAt: temporary) } else {
                     if !replaces { try manager.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true) }
                     try manager.moveItem(at: temporary, to: file)
@@ -401,12 +448,12 @@ final class Transfers {
         show(panel, on: NSApp.keyWindow) { app.transfers.download(chosen, to: $0) }
     }
 
-    static func ask(for object: ObjectLocation, app: AppModel, window: NSWindow? = NSApp.keyWindow) {
+    static func ask(for object: ObjectLocation, versionID: String? = nil, app: AppModel, window: NSWindow? = NSApp.keyWindow) {
         guard let service = try? app.service(object.connection) else { return }
         let panel = NSSavePanel()
         panel.nameFieldStringValue = fileName(object.key)
         panel.isExtensionHidden = false
-        show(panel, on: window) { app.transfers.download(object, with: service, to: $0) }
+        show(panel, on: window) { app.transfers.download(object, versionID: versionID, with: service, to: $0) }
     }
 
     static func show(_ panel: NSSavePanel, on window: NSWindow?, _ done: @escaping @MainActor (URL) -> Void) {

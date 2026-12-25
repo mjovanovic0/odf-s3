@@ -1,4 +1,5 @@
 import Foundation
+import InsightCore
 import PreviewCore
 import S3Core
 import Synchronization
@@ -22,6 +23,8 @@ struct ToolProblem: Error { var text: String }
 /// The four tools. None of them changes anything.
 final class AssistantTools: Sendable {
     static let pageSize = 200, readSize = 256 * 1024
+    /// Each part of a packed object needs the bytes before it again.
+    static let packedLimit: Int64 = 64 << 20
 
     private struct Place { var connection: S3Connection, bucket: String }
     let source: AssistantSource
@@ -180,12 +183,29 @@ final class AssistantTools: Sendable {
         }
     }
 
+    /// Offsets are those of the unpacked text.
+    private func readPacked(_ service: S3Service, _ bucket: String, _ object: S3Object, from start: Int64) async throws -> [String] {
+        guard start <= Self.packedLimit else { throw ToolProblem(text: "The app reads only the first 64 MB of a packed object.") }
+        var data = Data(), position: Int64 = 0
+        try await ObjectReader.pieces(service, bucket: bucket, object) { piece in
+            data += piece.dropFirst(Int(max(0, min(start - position, Int64(piece.count)))))
+            position += Int64(piece.count)
+            return data.count <= Self.readSize
+        }
+        let hasMore = data.count > Self.readSize
+        guard let part = TextPart(Data(data.prefix(Self.readSize)), isLast: !hasMore) else { throw ToolProblem(text: "This object is not text. Only its details are available.") }
+        var value: [String: JSON] = ["key": .string(object.key), "size": .int(Int(object.size)), "offset": .int(Int(start)), "unpacked": true]
+        if hasMore { value["next_offset"] = .int(Int(start) + part.length) }
+        return [text(.object(value)), part.text]
+    }
+
     private func read(_ service: S3Service, _ bucket: String, _ key: String, from start: Int64) async throws -> [String] {
         let object = try await head(service, bucket, key)
         let notText = ToolProblem(text: "This object is not text. Only its details are available.")
         let type = FileType.detect(name: key, contentType: object.contentType)
         // A type known from the name saves the download. The rest is decided by the bytes.
-        guard !object.isEncoded, !type.isGzipped, type.isGuess || !type.kind.needsWholeFile else { throw notText }
+        guard type.isGuess || !type.kind.needsWholeFile else { throw notText }
+        if object.isEncoded || type.isGzipped { return try await readPacked(service, bucket, object, from: start) }
         guard start <= object.size else { throw ToolProblem(text: "The offset is after the end of the object. Its size is \(object.size) bytes.") }
         let data = try await service.read(bucket: bucket, object, from: start, count: Self.readSize)
         var mark = Data()

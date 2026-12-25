@@ -9,7 +9,7 @@ Thank you for your help. Open an issue before you start a large change, so that 
 | `App` | The app: windows, sheets, settings and previews. `App/Look` has the colours, fonts and panels. |
 | `Finder` | The Finder extension |
 | `FinderUI` | A small extension that opens the app from an error in Finder |
-| `Core` | A Swift package with the parts that have no windows: `S3Core`, `KubeCore`, `PreviewCore`, `FinderCore` and `AssistantCore` |
+| `Core` | A Swift package with the parts that have no windows: `S3Core`, `KubeCore`, `PreviewCore`, `FinderCore`, `InsightCore` and `AssistantCore` |
 | `Scripts` | Build, demo and checks |
 | `docs` | The design and the drawn screens |
 

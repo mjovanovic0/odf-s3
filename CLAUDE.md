@@ -37,12 +37,13 @@ Suggested structure:
 | `KubeCore` (Swift package) | Kubeconfig parsing, Kubernetes calls, ODF discovery, Route mapping |
 | `PreviewCore` (Swift package) | File type detection, formatting, colours, folding, CSV, archives. Knows nothing about S3. |
 | `FinderCore` (Swift package) | What Finder knows: a small database, finding changes, carrying out edits. Knows nothing about File Provider. |
+| `InsightCore` (Swift package) | Work on many objects: scan of a bucket, text search, comparison, old versions, followed folders. Has no windows. |
 | `AssistantCore` (Swift package) | The MCP server for AI assistants: protocol, four tools that only read, their request log |
 | `ODF S3` (app) | Windows, sheets, Settings, previews. With `--mcp` it is the MCP server and has no windows. |
 | `S3Finder` (extension) | File Provider extension, using `S3Core` and `FinderCore` only |
 | `S3FinderUI` (extension) | Opens the app when the user clicks the button of an error in Finder |
 
-The five cores are modules of one package, `Core`, so the AWS SDK is built once.
+The six cores are modules of one package, `Core`, so the AWS SDK is built once.
 
 | Command | Does |
 | --- | --- |
@@ -105,6 +106,7 @@ Stop after each one, show what works, and wait for the user before starting the 
 3. **Change data.** Upload, delete and tags, asking before a delete or an overwrite.
 4. **Join Finder.** Read-only first, then writing.
 5. **Assistants.** AI assistants read the selected buckets through MCP.
+6. **Insights.** Overview, search in objects, compare, versions and follow. "Used by" and queries on data files were left out for now.
 
 Write unit tests for kubeconfig parsing, Route mapping, certificate decisions and file type detection. They need no cluster.
 

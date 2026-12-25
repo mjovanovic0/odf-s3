@@ -22,6 +22,13 @@ enum ViewStyle: String, CaseIterable, Identifiable {
 /// What one window shows.
 @MainActor @Observable
 final class BrowserModel {
+    /// The tabs of a bucket.
+    enum Page: String, CaseIterable, Identifiable {
+        case objects, overview, versions
+        var id: String { rawValue }
+        var title: String { rawValue.capitalized }
+    }
+
     enum Sheet: String, Identifiable { case newConnection, addCluster, refreshKeys, openBucket, openObject; var id: String { rawValue } }
 
     enum Dialog: Identifiable {
@@ -47,6 +54,7 @@ final class BrowserModel {
     /// The column that should take the keyboard, once it has rows.
     var focusRequest: Listing.ID?
 
+    var page = Page.objects
     var sheet: Sheet?
     var dialog: Dialog?
     /// Files are dragged over the window.
@@ -92,6 +100,7 @@ final class BrowserModel {
 
     func open(_ id: S3Connection.ID?) {
         connectionID = id
+        page = .objects
         guard let connection else { return clear() }
         if style == .columns {
             columns.forEach { $0.stop() }
@@ -103,6 +112,7 @@ final class BrowserModel {
     }
 
     func go(to bucket: String?, prefix: String, delay: Duration = .zero) {
+        if bucket != self.bucket { page = .objects }
         guard style == .columns else { return listing.move(to: connectionID, bucket, prefix, delay: delay) }
         // Columns that are open already stay as they are.
         let old = columns, path = Self.path(to: bucket, prefix: prefix, startsAtBuckets: connection?.bucket == nil)
@@ -310,6 +320,36 @@ final class BrowserModel {
         guard let location = location ?? (selection.count == 1 ? selectedObjects.first.flatMap { self.location($0.key) } : nil),
               dialog == nil, sheet == nil else { return }
         dialog = .tags(TagEditor(location, app: app))
+    }
+
+    /// Opens a window that searches in the contents of a folder, or of the open one.
+    func searchObjects(in prefix: String? = nil) {
+        guard let target = uploadTarget else { return }
+        let model = SearchModel(target, prefix: prefix ?? target.prefix)
+        ToolWindow.show("Search in \(model.prefix.isEmpty ? model.bucket : model.prefix)", app: app, onClose: { model.stop() }) { SearchView(model: model, browser: self) }
+    }
+
+    /// Asks for another folder, and shows the differences.
+    func compareFolder(bucket: String? = nil, prefix: String? = nil) {
+        guard let connection, let bucket = bucket ?? self.bucket, let service = try? app.service(connection) else { return }
+        let prefix = prefix ?? self.prefix
+        let model = CompareModel(ComparePlace(UploadTarget(connection: connection, service: service, bucket: bucket, prefix: prefix), prefix: prefix))
+        ToolWindow.show("Compare", size: NSSize(width: 860, height: 560), app: app, onClose: { model.stop() }) { CompareView(model: model) }
+    }
+
+    /// Shows the differences between the two selected objects.
+    func compareObjects(_ objects: [S3Object]) {
+        guard objects.count == 2, let first = location(objects[0].key), let second = location(objects[1].key) else { return }
+        DiffView.open(first, second, app: app)
+    }
+
+    var followed: Follow? { app.follows.item(connectionID, bucket, prefix) }
+
+    /// Follows a folder, or stops.
+    func toggleFollow(_ folder: String? = nil) {
+        guard let target = uploadTarget else { return }
+        let prefix = folder ?? prefix
+        if let follow = app.follows.item(target.connection.id, target.bucket, prefix) { app.follows.stop(follow) } else { app.follows.start(target, prefix: prefix, app: app) }
     }
 
     func chooseUpload() {

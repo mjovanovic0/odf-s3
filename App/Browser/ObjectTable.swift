@@ -129,6 +129,11 @@ struct ObjectTable: NSViewRepresentable {
                 cell.imageView?.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
                 cell.imageView?.contentTintColor = row.kind == .bucket ? PF.teal : PF.icon
                 cell.textField?.textColor = row.object == nil ? PF.link : PF.text
+                if browser.app.follows.item(listing.connectionID, listing.bucket, listing.prefix)?.new.contains(row.id) == true {
+                    let text = NSMutableAttributedString(string: row.name, attributes: [.font: PF.font(.semibold, 13.5), .foregroundColor: row.object == nil ? PF.link : PF.text])
+                    text.append(NSAttributedString(string: "   New", attributes: [.font: PF.font(.semibold, 11.5), .foregroundColor: PF.success]))
+                    cell.textField?.attributedStringValue = text
+                } else { cell.textField?.font = PF.font(.regular, 13.5) }
                 cell.viewWithTag(Self.arrow)?.isHidden = row.object != nil
             case "size":
                 cell.textField?.stringValue = switch row.kind {

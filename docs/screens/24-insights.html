@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>More than a browser</title>
+<meta name="viewport" content="width=device-width">
+<style>
+:root{--ink:#1d1d1f;--soft:#6e6e73;--line:#dcdce0;--fill:#f4f4f6;--accent:#0a7aff;--red:#d70015;--sheet:#fff;--page:#e9e9ec;--redfill:#fdeaea}
+@media(prefers-color-scheme:dark){:root{--ink:#f2f2f4;--soft:#a1a1a8;--line:#3d3d42;--fill:#2c2c30;--sheet:#1f1f22;--page:#121214;--red:#ff6961;--redfill:#3c2022}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--ink);font:13px/19px -apple-system,system-ui,sans-serif;padding:36px}
+main{max-width:1240px;margin:auto}
+h1{font-size:26px;line-height:32px;margin:0 0 6px}h2{font-size:17px;line-height:24px;margin:40px 0 4px}
+.why{color:var(--soft);max-width:760px;margin:0 0 16px}
+.row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px;align-items:start}
+.wide{grid-column:1/-1}
+figure{margin:0;min-width:0}figcaption{color:var(--soft);margin:0 0 7px 2px}
+.sheet{background:var(--sheet);border-radius:14px;padding:22px;box-shadow:0 0 0 1px var(--line),0 10px 30px #0002}
+.sheet h3{font-size:16px;line-height:22px;margin:0 0 6px}.sheet p{margin:0 0 12px}
+.soft{color:var(--soft)}.red{color:var(--red)}.mono{font:12px/18px ui-monospace,Menlo,monospace}
+.box{background:var(--fill);border-radius:8px;padding:10px 12px;margin:0 0 12px}
+.warn{background:var(--redfill)}
+.btns{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:16px}
+.b{background:var(--fill);border-radius:7px;padding:4px 13px;box-shadow:inset 0 0 0 1px var(--line);white-space:nowrap}
+.b.d{background:var(--accent);color:#fff;box-shadow:none}.b.r{color:var(--red)}.b.off{opacity:.4}
+.f{background:var(--sheet);border-radius:6px;box-shadow:inset 0 0 0 1px var(--line);padding:4px 9px;width:100%}
+.f.on{box-shadow:inset 0 0 0 1px var(--accent),0 0 0 3px #0a7aff44}
+table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);font-weight:400}th{color:var(--soft);font-size:12px}td.n{text-align:right;white-space:nowrap}
+.list{border-radius:8px;box-shadow:inset 0 0 0 1px var(--line);margin:0 0 12px;overflow:hidden}.list tr:last-child td{border:0}
+.t{display:flex;align-items:center;gap:12px;padding:9px 14px;border-top:1px solid var(--line)}.t:first-child{border:0}
+.t .g{flex:1;min-width:0}.bar{height:5px;border-radius:3px;background:var(--line);flex:1;min-width:80px}.bar i{display:block;height:5px;border-radius:3px;background:var(--accent)}
+.pad0{padding:0;overflow:hidden}
+.win{height:300px;display:flex;flex-direction:column}.tool{display:flex;gap:8px;align-items:center;padding:11px 14px;border-bottom:1px solid var(--line)}
+.drop{flex:1;margin:10px;border-radius:10px;box-shadow:inset 0 0 0 3px var(--accent);background:#0a7aff14;display:grid;place-content:center;text-align:center}
+.menu{width:230px;padding:6px}.menu div{padding:4px 12px;border-radius:6px}.menu hr{border:0;border-top:1px solid var(--line);margin:5px 12px}.hl{background:var(--accent);color:#fff!important}
+.tabs{display:flex;justify-content:center;gap:26px;padding:12px;border-bottom:1px solid var(--line);color:var(--soft)}.tabs b{color:var(--accent)}
+.body{padding:20px 22px}.sw{display:flex;align-items:center;gap:10px;margin:0 0 6px}.sw .g{flex:1}
+.s{width:34px;height:20px;border-radius:10px;background:var(--line);position:relative;flex:none}.s:after{content:"";position:absolute;width:16px;height:16px;border-radius:8px;background:#fff;left:2px;top:2px}.s.on{background:var(--accent)}.s.on:after{left:16px}
+.c{display:inline-block;width:14px;height:14px;border-radius:4px;box-shadow:inset 0 0 0 1px var(--soft);vertical-align:-2px;margin-right:8px}.c.on{background:var(--accent);box-shadow:none}.c.on:after{content:"✓";color:#fff;font:bold 11px/14px system-ui;display:block;text-align:center}
+.in{padding-left:30px!important}.tag{background:var(--fill);border-radius:9px;padding:1px 8px;font-size:12px;white-space:nowrap}
+@media(max-width:800px){body{padding:16px}.row{grid-template-columns:minmax(0,1fr)}}
+.tb{display:flex;gap:22px;border-bottom:1px solid var(--line);margin:0 0 14px}.tb span{padding:7px 0;color:var(--soft)}.tb b{padding:7px 0;color:var(--accent);box-shadow:0 2px 0 var(--accent)}
+.cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:0 0 14px}.cards div{background:var(--fill);border-radius:8px;padding:10px 12px}.cards b{display:block;font-size:17px;line-height:24px}
+.map{display:grid;grid-template-columns:5fr 3fr 2fr;grid-template-rows:90px 60px;gap:4px}.map div{border-radius:6px;background:#0a7aff33;padding:7px 10px;overflow:hidden}.map .a{grid-row:1/3;background:#0a7aff66}.map .k{background:#0a7aff22}
+.h{background:#ffd60a66;border-radius:3px}.top{display:flex;gap:10px;align-items:center;margin:0 0 12px}.top .g{flex:1;min-width:0}
+@media(max-width:800px){.cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style></head><body><main>
+<h1>More than a browser</h1>
+<p class="why">Agreed on 25 December 2026. The numbers give the order of the work. All names and numbers are made up.</p>
+
+<h2>1. Overview: the state of a bucket and a disk map</h2>
+<p class="why">A bucket gets four tabs below its name. Overview counts all objects, but only after you click. The server gives 1,000 objects for each request. You can stop at any time and see the part that is complete.</p>
+<div class="row">
+<figure><figcaption>Before the scan</figcaption><div class="sheet"><div class="tb"><span>Objects</span><b>Overview</b><span>Versions</span></div><p>The app must list all objects to show the size. A bucket with 1 million objects needs about 1,000 requests.</p><div class="btns"><span class="b d">Scan bucket</span></div></div></figure>
+<figure><figcaption>During the scan</figcaption><div class="sheet"><div class="tb"><span>Objects</span><b>Overview</b><span>Versions</span></div><p>214,000 objects, 82 GB at this time</p><div class="bar"><i style="width:22%;margin-left:36%"></i></div><div class="btns"><span class="b ">Stop</span></div></div></figure>
+<figure class=wide><figcaption>The result. A click on a block opens that folder in the map.</figcaption><div class="sheet"><div class="tb"><span>Objects</span><b>Overview</b><span>Versions</span></div><div class="cards"><div>Size<b>412 GB</b></div><div>Objects<b>1,284,330</b></div><div>Newest object<b>9 days ago</b></div><div>Unfinished uploads<b>3</b></div></div><div class="box warn"><b>No new objects for 9 days.</b> Before that, this bucket got new objects each day.</div><div class="map"><div class="a"><b>backups/</b><br>290 GB</div><div><b>releases/</b><br>74 GB</div><div class="k"><b>logs/</b><br>31 GB</div><div class="k"><b>previews/</b><br>12 GB</div><div class="k">Other<br>5 GB</div></div><p class="soft" style="margin:12px 0 0">Scan of 25 December 2026, 14:02. The app keeps it until you quit.</p></div></figure>
+</div>
+
+<h2>2. Search in objects</h2>
+<p class="why">Cmd+Shift+F searches in the open folder and below it. The app downloads each text file, and also each .gz file, and keeps nothing on the disk.</p>
+<div class="row">
+<figure><figcaption>Before the search. The app asks again if it must download more than 1 GB.</figcaption><div class="sheet"><h3>Search in logs/2026/</h3><div class="f on mono" style="margin:0 0 10px">OutOfMemory</div><p><span class="c"></span>Uppercase and lowercase are different &nbsp; <span class="c"></span>Regular expression</p><p>Only names that contain</p><div class="f mono">.log</div><div class="btns"><span class="b ">Cancel</span><span class="b d">Search</span></div></div></figure>
+<figure><figcaption>Results. A click opens the preview at that line.</figcaption><div class="sheet"><div class="top"><span class="g">18 matches in 3 objects. 412 of 1,204 objects are complete, 240 MB.</span><span class="b ">Stop</span></div><div class="list" style="margin:0"><table><tr><td><span class="mono">logs/2026/12/api-1.log.gz</span></td><td>12</td></tr><tr><td><span class="mono soft">8,114&nbsp; java.lang.<span class="h">OutOfMemory</span>Error: Java heap space</span></td><td></td></tr><tr><td><span class="mono">logs/2026/12/worker.log</span></td><td>6</td></tr><tr><td><span class="mono soft">220&nbsp; Killed: <span class="h">OutOfMemory</span></span></td><td></td></tr></table></div><p class="soft" style="margin:12px 0 0">The search stops after 1,000 matches.</p></div></figure>
+</div>
+
+<h2>3. Compare</h2>
+<p class="why">Select two objects, or choose Compare in the menu of a folder. The app compares keys and sizes first. If the sizes are equal, it compares the ETag.</p>
+<div class="row">
+<figure class=wide><figcaption>Two folders. The copy goes through this Mac, so it also works between two servers.</figcaption><div class="sheet"><div class="top"><b class="g">reports on test → reports on prod</b><span class="tag">Only differences</span></div><div class="list" style="margin:0"><table><tr><th>Key</th><th>test</th><th>prod</th><th></th></tr><tr><td><span class="mono">2026/q3.pdf</span></td><td>1.2 MB</td><td>None</td><td><span class="tag">Only left</span></td></tr><tr><td><span class="mono">2026/q2.pdf</span></td><td>1.1 MB</td><td>1.4 MB</td><td><span class="tag">Different</span></td></tr><tr><td><span class="mono">2025/q4.pdf</span></td><td>None</td><td>980 KB</td><td><span class="tag">Only right</span></td></tr><tr><td><span class="mono">large.zip</span></td><td>6 GB</td><td>6 GB</td><td><span class="tag">Not sure</span></td></tr></table></div><div class="btns"><span class="b ">Copy 1 missing object to prod…</span></div></div></figure>
+<figure><figcaption>The app asks before it copies. It never replaces an object here.</figcaption><div class="sheet"><h3>Copy 1 object to reports on prod?</h3><p>1.2 MB in total. Objects that are different do not change.</p><div class="btns"><span class="b d">Cancel</span><span class="b ">Copy</span></div></div></figure>
+<figure><figcaption>Two text files</figcaption><div class="sheet"><div class="top"><b class="g">values.yaml</b><span class="soft">test → prod</span></div><div class="box mono">&nbsp; name: platform-api<br><span class="red">− replicas: 1</span><br><span style="color:var(--accent)">+ replicas: 3</span><br>&nbsp; image: platform-api:2026.12.3</div></div></figure>
+</div>
+
+<h2>4. Versions: the time machine</h2>
+<p class="why">For buckets that keep old versions. Move the slider to see the folder as it was at that time.</p>
+<div class="row">
+<figure class=wide><figcaption>Restore makes a new version from the old one. Nothing is lost.</figcaption><div class="sheet"><div class="tb"><span>Objects</span><span>Overview</span><b>Versions</b></div><div class="top"><span class="soft">18 Dec</span><div class="bar g"><i style="width:64%"></i></div><b>Tuesday, 22 December, 09:00</b></div><div class="list" style="margin:0"><table><tr><th>Name</th><th>Size</th><th>Change since then</th></tr><tr><td><span class="mono">config.yaml</span></td><td>4 KB</td><td><span class="tag">Changed</span></td></tr><tr><td><span class="mono">users.csv</span></td><td>80 KB</td><td><span class="tag">Deleted</span></td></tr><tr><td><span class="mono">readme.md</span></td><td>2 KB</td><td>None</td></tr></table></div><div class="btns"><span class="b ">Download</span><span class="b ">Restore…</span></div></div></figure>
+<figure><figcaption>The question before a restore</figcaption><div class="sheet"><h3>Restore users.csv from 22 December?</h3><p>Someone deleted this object on 23 December. The app stores the old version again.</p><div class="btns"><span class="b d">Cancel</span><span class="b ">Restore</span></div></div></figure>
+<figure><figcaption>A bucket that keeps no versions</figcaption><div class="sheet"><div class="tb"><span>Objects</span><span>Overview</span><b>Versions</b></div><p>This bucket does not keep old versions. An administrator of the bucket can turn on versioning.</p></div></figure>
+</div>
+
+<h2>5. Follow a folder</h2>
+<p class="why">The app looks for new objects each 30 seconds while it is open. After you quit the app, it does not look.</p>
+<div class="row">
+<figure><figcaption>Follow is in the View menu and in the menu of a folder</figcaption><div class="sheet"><div class="top"><b class="g">nightly/</b><span class="tag">Following</span><span class="b ">Stop</span></div><div class="list" style="margin:0"><table><tr><td><b class="mono">report-2026-12-25.json</b></td><td><span class="tag">New</span></td><td>12 KB</td></tr><tr><td><span class="mono">report-2026-12-24.json</span></td><td></td><td>12 KB</td></tr></table></div></div></figure>
+<figure><figcaption>The notification of macOS</figcaption><div class="sheet"><b>New in nightly/</b><p style="margin:0">report-2026-12-25.json, 12 KB</p></div></figure>
+</div>
+
+</main></body></html>

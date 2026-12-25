@@ -20,6 +20,7 @@ final class AppModel {
     private(set) var clusters: [SavedCluster] = []
     var editedCluster: SavedCluster.ID?
     let transfers = Transfers()
+    let follows = Follows()
     /// Counts saved tags, so that inspectors read them again.
     var tagChanges = 0
     let finder = FinderLocations()
@@ -77,6 +78,7 @@ final class AppModel {
         services[connection.id] = nil
         accepted[connection.id] = nil
         changeAssistants { $0.forget(connection.id) }
+        follows.forget(connection.id)
         reload()
     }
 
@@ -142,6 +144,20 @@ final class AppModel {
         log.insert(entry, at: 0)
         if log.count > 1000 { log.removeLast(log.count - 1000) }
         certificateChanges += 1
+    }
+
+    // MARK: Scans
+
+    @ObservationIgnored private var scans: [String: ScanModel] = [:]
+
+    /// The scan of a bucket, also when it did not start. Another one after the connection changed.
+    func scan(of bucket: String, _ connection: S3Connection) -> ScanModel {
+        let key = connection.id + "/" + bucket
+        if let known = scans[key], known.connection == connection { return known }
+        scans[key]?.stop()
+        let new = ScanModel(connection, bucket: bucket)
+        scans[key] = new
+        return new
     }
 
     // MARK: Assistants

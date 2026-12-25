@@ -1,3 +1,4 @@
+import InsightCore
 import Observation
 import PreviewCore
 import S3Core
@@ -25,6 +26,9 @@ struct TextPreview {
     var formatted: String?
     var kind: FileKind
     var problem: SyntaxProblem?
+    var firstLine = 1
+    /// The line to show and to select.
+    var target: Int?
 }
 
 /// Loads one object and works out how to show it.
@@ -60,16 +64,18 @@ final class PreviewModel {
     /// Chosen by the user instead of the detected format.
     private(set) var chosenKind: FileKind?
 
+    @ObservationIgnored private var line: Int?
     @ObservationIgnored private var task: Task<Void, Never>?
     @ObservationIgnored private var folder: URL?
     @ObservationIgnored private var service: S3Service?
 
     init(isSmall: Bool = false) { self.isSmall = isSmall }
 
-    func show(_ location: ObjectLocation?, app: AppModel) {
-        guard location != self.location else { return }
+    func show(_ location: ObjectLocation?, app: AppModel, line: Int? = nil) {
+        guard location != self.location || line != self.line else { return }
         close()
         self.location = location
+        self.line = line
         guard let location else { return }
         do { service = try app.service(location.connection) } catch { return content = .failed(error) }
         start(delay: true)
@@ -79,6 +85,7 @@ final class PreviewModel {
         task?.cancel()
         removeCopy()
         location = nil
+        line = nil
         object = nil
         type = nil
         chosenKind = nil
@@ -88,6 +95,7 @@ final class PreviewModel {
 
     func choose(_ kind: FileKind?) {
         chosenKind = kind
+        line = nil
         start()
     }
 
@@ -124,6 +132,13 @@ final class PreviewModel {
         if let chosenKind { type = FileType(kind: chosenKind, isGzipped: type.isGzipped, fileExtension: type.fileExtension) }
         self.type = type
 
+        if let line {
+            let window = try await TextWindow.read(service, bucket: location.bucket, object, line: line)
+            try Task.checkCancellation()
+            content = .text(TextPreview(raw: window.text, kind: .text, firstLine: window.firstLine, target: line))
+            if !window.isWhole { cutNote = "Showing only the lines near line \(line.formatted())." }
+            return
+        }
         if !type.kind.needsWholeFile {
             let limit = isSmall ? Self.smallTextLimit : Self.textLimit
             let start = try await service.read(bucket: location.bucket, object, count: limit)

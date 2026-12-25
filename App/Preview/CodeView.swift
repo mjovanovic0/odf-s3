@@ -11,6 +11,9 @@ struct CodeView: NSViewRepresentable {
     let text: String
     let kind: FileKind
     var folding = FoldCommand()
+    var firstLine = 1
+    /// The line to select, once.
+    var target: Int?
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
@@ -48,7 +51,7 @@ struct CodeView: NSViewRepresentable {
         return scroll
     }
 
-    func updateNSView(_ scroll: NSScrollView, context: Context) { context.coordinator.update(text, kind, folding) }
+    func updateNSView(_ scroll: NSScrollView, context: Context) { context.coordinator.update(text, kind, folding, firstLine, target) }
 
     static func find(in window: NSWindow) {
         func text(in view: NSView?) -> NSTextView? {
@@ -75,9 +78,12 @@ struct CodeView: NSViewRepresentable {
         private(set) var folded: Set<Int> = []
         /// Which line of the file each visible line is, and where it starts in the shown text.
         private(set) var visible: [(line: Int, start: Int)] = []
+        private(set) var firstLine = 1
+        private var target: Int?
 
-        func update(_ text: String, _ kind: FileKind, _ command: FoldCommand) {
-            if text != self.text || kind != self.kind {
+        func update(_ text: String, _ kind: FileKind, _ command: FoldCommand, _ firstLine: Int, _ target: Int?) {
+            if text != self.text || kind != self.kind || firstLine != self.firstLine || target != self.target {
+                (self.firstLine, self.target) = (firstLine, target)
                 self.text = text
                 self.kind = kind
                 self.command = command
@@ -89,6 +95,15 @@ struct CodeView: NSViewRepresentable {
                 wrap(lines.contains { $0.utf8.count > 5000 })
                 render()
                 view?.scrollToBeginningOfDocument(nil)
+                if let target, visible.indices.contains(target - firstLine) {
+                    let range = NSRange(location: visible[target - firstLine].start, length: lines[target - firstLine].utf16.count)
+                    // The view has no size before it is in a window.
+                    Task { [weak view] in
+                        view?.setSelectedRange(range)
+                        view?.scrollRangeToVisible(range)
+                        view?.showFindIndicator(for: range)
+                    }
+                }
             } else if command != self.command {
                 self.command = command
                 // The outermost level stays open, or only one line would be left.
@@ -132,7 +147,7 @@ struct CodeView: NSViewRepresentable {
             let result = NSMutableAttributedString(string: shown, attributes: [.font: font, .foregroundColor: NSColor.labelColor, .paragraphStyle: paragraph])
             for (range, style) in Highlight.spans(in: shown, as: kind) { result.addAttribute(.foregroundColor, value: Self.color(style), range: range) }
             storage.setAttributedString(result)
-            ruler?.lineCount = lines.count
+            ruler?.lineCount = lines.count + firstLine - 1
             ruler?.needsDisplay = true
         }
 
@@ -188,7 +203,7 @@ final class LineRuler: NSRulerView {
         guard let coordinator else { return }
         let style: [NSAttributedString.Key: Any] = [.font: NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .regular), .foregroundColor: NSColor.secondaryLabelColor]
         eachVisibleLine { line, top, height in
-            let number = "\(line + 1)" as NSString, size = number.size(withAttributes: style)
+            let number = "\(line + coordinator.firstLine)" as NSString, size = number.size(withAttributes: style)
             number.draw(at: NSPoint(x: bounds.width - size.width - 18, y: top + (height - size.height) / 2 - 1), withAttributes: style)
             guard coordinator.regions[line] != nil else { return }
             let mark = (coordinator.folded.contains(line) ? "▸" : "▾") as NSString, markSize = mark.size(withAttributes: style)

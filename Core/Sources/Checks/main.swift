@@ -1,6 +1,7 @@
 // Checks against real servers. Prints results only: never a key, token or secret value.
 import CryptoKit
 import FinderCore
+import InsightCore
 import Foundation
 import Synchronization
 import KubeCore
@@ -562,6 +563,84 @@ final class Entries: @unchecked Sendable {
     var all: [RequestLogEntry] { lock.withLock { list } }
 }
 
+/// Scan, search, compare, versions and new objects.
+@MainActor func insights(_ demo: S3Service) async {
+    final class Box<Value: Sendable>: Sendable {
+        private let value: Mutex<Value>
+        init(_ value: Value) { self.value = Mutex(value) }
+        func change(_ body: (inout Value) -> Void) { value.withLock { body(&$0) } }
+        var now: Value { value.withLock { $0 } }
+    }
+    func all(_ bucket: String, _ prefix: String = "") async throws -> [S3Object] {
+        let found = Box<[S3Object]>([])
+        try await demo.listAll(bucket: bucket, prefix: prefix) { page in found.change { $0 += page } }
+        return found.now
+    }
+    await check("Scan of a bucket") {
+        let scan = Box(BucketScan())
+        try await demo.listAll(bucket: "backups", prefix: "") { page in scan.change { $0.add(page) } }
+        let result = scan.now
+        try expect(result.count == 155 && result.silentDays() == 9, "\(result.count) objects, silent \(String(describing: result.silentDays()))")
+        try expect(result.children(at: []).first?.name == "database" && result.children(at: ["database"]).count == 2, "wrong folders")
+        try expect(try await demo.unfinishedUploads(bucket: "backups") == 0, "unfinished uploads")
+        return nil
+    }
+    await check("Search in text and gzip") {
+        let objects = try await all("build-artifacts", "previews/"), pattern = try TextPattern("REQUEST 39999 ")
+        var found: [String: Int] = [:], skipped: Set<String> = []
+        for object in objects where object.size > 0 {
+            if let matches = try await pattern.matches(in: object, bucket: "build-artifacts", demo, limit: 10) {
+                if let first = matches.first { found[object.key] = first.line }
+            } else { skipped.insert(object.key) }
+        }
+        try expect(found["previews/server.log"] == 40000 && found["previews/server.log.gz"] == 40000 && found["previews/packed-large.log"] == 40000 && found.count == 3, "\(found)")
+        try expect(skipped.contains("previews/firmware.bin") && !skipped.contains("previews/people.csv"), "\(skipped)")
+        return nil
+    }
+    await check("Compare two buckets") {
+        let folder = "releases/2026/"
+        let result = Comparison(try await all("build-artifacts", folder), prefix: folder, try await all("artifacts-copy", folder), prefix: folder)
+        let states = Dictionary(uniqueKeysWithValues: result.items.map { ($0.id, $0.state) })
+        try expect(states["checksums.txt"] == .onlyLeft && states["old.txt"] == .onlyRight && states["manifest.json"] == .different && states["release-notes.md"] == .same, "\(states)")
+        return nil
+    }
+    await check("Old versions, and a restore") {
+        func history() async throws -> VersionHistory {
+            let found = Box<[S3Version]>([])
+            try await demo.listVersions(bucket: "versioned", prefix: "docs/") { page in found.change { $0 += page } }
+            return VersionHistory(found.now)
+        }
+        let before = try await history(), then = before.objects(at: .now.addingTimeInterval(-4 * 86400))
+        try expect(then.map(\.id) == ["docs/a.txt", "docs/b.txt", "docs/users.csv"] && then.map(\.change) == [.changed, .none, .deleted], "\(then)")
+        try expect(before.objects(at: .now).map(\.id) == ["docs/a.txt", "docs/b.txt"], "now")
+        let file = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: file) }
+        try await demo.download(bucket: "versioned", key: "docs/a.txt", versionID: then[0].version.versionID, to: file)
+        try expect(try String(contentsOf: file, encoding: .utf8) == "a, second\n", "wrong version")
+        try await demo.restore(bucket: "versioned", key: "docs/users.csv", versionID: then[2].version.versionID)
+        try expect(try await demo.head(bucket: "versioned", key: "docs/users.csv").size == 21, "not restored")
+        try expect(try await history().objects(at: .now).count == 3, "not in the history")
+        try await demo.delete(bucket: "versioned", key: "docs/users.csv")
+        return nil
+    }
+    await check("New objects in a folder") {
+        var watch = FolderWatch()
+        func look() async throws -> [String] {
+            let (folders, objects) = try await FolderWatch.contents(demo, bucket: "empty", prefix: "")
+            return watch.look(folders: folders, objects: objects)
+        }
+        try expect(try await look().isEmpty, "first look")
+        try await demo.putEmpty(bucket: "empty", key: "new.txt")
+        try await demo.putEmpty(bucket: "empty", key: "sub/new.txt")
+        let found = try await look(), after = try await look()
+        try await demo.delete(bucket: "empty", key: "new.txt")
+        try await demo.delete(bucket: "empty", key: "sub/new.txt")
+        try expect(found == ["new.txt", "sub/"] && after.isEmpty, "\(found) \(after)")
+        do { _ = try await FolderWatch.contents(demo, bucket: "many-objects", prefix: "events/") } catch is FolderWatch.TooLarge { return nil }
+        throw Unexpected(description: "no limit")
+    }
+}
+
 @MainActor func browse(_ port: Int) async throws {
     let entries = Entries(), log: RequestLog = { entries.add($0) }
     func service(_ key: String = "demo", _ address: String? = nil, accepted: AcceptedCertificates? = nil) throws -> S3Service {
@@ -579,6 +658,8 @@ final class Entries: @unchecked Sendable {
     let file = FileManager.default.temporaryDirectory.appending(path: "odf-s3-\(UUID().uuidString)")
     defer { try? FileManager.default.removeItem(at: file) }
 
+    // First, because later checks change the same buckets.
+    await insights(try service())
     await check("Buckets") {
         let names = try await demo.buckets().map(\.name)
         try expect(names.contains(bucket), "\(names)")

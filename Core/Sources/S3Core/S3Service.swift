@@ -88,6 +88,8 @@ public final class S3Service: Sendable {
         }
     }
 
+    static func option(_ versionID: String?) -> [String] { versionID.map { ["--version-id", $0] } ?? [] }
+
     // MARK: Reading
 
     public func buckets() async throws -> [S3Bucket] {
@@ -123,9 +125,9 @@ public final class S3Service: Sendable {
             next: output.isTruncated == true ? output.nextContinuationToken : nil)
     }
 
-    public func head(bucket: String, key: String) async throws -> S3Object {
-        let output = try await perform("HeadObject", bucket, key, options: ["--key", key]) {
-            try await client.headObject(input: HeadObjectInput(bucket: bucket, key: key))
+    public func head(bucket: String, key: String, versionID: String? = nil) async throws -> S3Object {
+        let output = try await perform("HeadObject", bucket, key, options: ["--key", key] + Self.option(versionID)) {
+            try await client.headObject(input: HeadObjectInput(bucket: bucket, key: key, versionId: versionID))
         }
         // S3 leaves the storage class out when it is STANDARD.
         var object = S3Object(key: key, size: Int64(output.contentLength ?? 0), modified: output.lastModified, etag: output.eTag,
@@ -140,13 +142,14 @@ public final class S3Service: Sendable {
 
     /// Reads part of an object, as stored. Pass what `head` returned: `If-Match` then stops the read when the
     /// object has changed since.
-    public func read(bucket: String, _ object: S3Object, from start: Int64 = 0, count: Int) async throws -> Data {
+    /// - Parameter isRaw: for an object from a listing, which does not say if it is packed. Never unpacks it on the way.
+    public func read(bucket: String, _ object: S3Object, from start: Int64 = 0, count: Int, versionID: String? = nil, isRaw: Bool = false) async throws -> Data {
         let end = min(start + Int64(count), object.size) - 1
         guard end >= start else { return Data() }
         let range = "bytes=\(start)-\(end)"
-        return try await perform("GetObject", bucket, object.key, options: ["--key", object.key, "--range", range, "/dev/stdout"]) {
-            let output = try await (object.isEncoded ? rawClient : client).getObject(input: GetObjectInput(
-                bucket: bucket, ifMatch: object.etag, key: object.key, range: range))
+        return try await perform("GetObject", bucket, object.key, options: ["--key", object.key, "--range", range] + Self.option(versionID) + ["/dev/stdout"]) {
+            let output = try await (object.isEncoded || isRaw ? rawClient : client).getObject(input: GetObjectInput(
+                bucket: bucket, ifMatch: object.etag, key: object.key, range: range, versionId: versionID))
             let data = try await output.body?.readData() ?? Data()
             guard data.count == Int(end - start + 1) else { throw URLError(.networkConnectionLost) }
             return data
@@ -155,16 +158,16 @@ public final class S3Service: Sendable {
 
     /// Downloads in ranges, so memory use doesn't grow with the object. Writes the stored bytes, unchanged.
     @discardableResult
-    public func download(bucket: String, key: String, to file: URL,
+    public func download(bucket: String, key: String, versionID: String? = nil, to file: URL,
                          progress: @Sendable (Int64) -> Void = { _ in }) async throws -> S3Object {
-        let object = try await head(bucket: bucket, key: key)
+        let object = try await head(bucket: bucket, key: key, versionID: versionID)
         try Data().write(to: file)
         let handle = try FileHandle(forWritingTo: file)
         defer { try? handle.close() }
         var offset: Int64 = 0
         while offset < object.size {
             try Task.checkCancellation()
-            let data = try await read(bucket: bucket, object, from: offset, count: Self.partSize)
+            let data = try await read(bucket: bucket, object, from: offset, count: Self.partSize, versionID: versionID)
             try handle.write(contentsOf: data)
             offset += Int64(data.count)
             progress(offset)

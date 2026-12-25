@@ -9,6 +9,7 @@ let package = Package(
         .library(name: "KubeCore", targets: ["KubeCore"]),
         .library(name: "PreviewCore", targets: ["PreviewCore"]),
         .library(name: "FinderCore", targets: ["FinderCore"]),
+        .library(name: "InsightCore", targets: ["InsightCore"]),
         .library(name: "AssistantCore", targets: ["AssistantCore"]),
     ],
     dependencies: [
@@ -26,10 +27,13 @@ let package = Package(
         // What Finder knows about buckets, and how changes go both ways. Knows nothing about File Provider.
         .target(name: "FinderCore", dependencies: ["S3Core"]),
         // Lets AI assistants read the chosen buckets, through the Model Context Protocol. Reads only.
-        .target(name: "AssistantCore", dependencies: ["S3Core", "PreviewCore"]),
+        .target(name: "AssistantCore", dependencies: ["S3Core", "PreviewCore", "InsightCore"]),
+        // What is in a bucket: scan, search, compare, versions and new objects.
+        .target(name: "InsightCore", dependencies: ["S3Core", "PreviewCore"]),
         // Runs checks against real servers from the command line.
-        .executableTarget(name: "Checks", dependencies: ["S3Core", "KubeCore", "FinderCore"]),
+        .executableTarget(name: "Checks", dependencies: ["S3Core", "KubeCore", "FinderCore", "InsightCore"]),
         .testTarget(name: "FinderCoreTests", dependencies: ["FinderCore"]),
+        .testTarget(name: "InsightCoreTests", dependencies: ["InsightCore"]),
         .testTarget(name: "AssistantCoreTests", dependencies: ["AssistantCore"]),
         .testTarget(name: "S3CoreTests", dependencies: ["S3Core"]),
         .testTarget(name: "KubeCoreTests", dependencies: ["KubeCore"]),

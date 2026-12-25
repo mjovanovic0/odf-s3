@@ -28,6 +28,7 @@ targets:
       - {package: Core, product: PreviewCore}
       - {package: Core, product: FinderCore}
       - {package: Core, product: AssistantCore}
+      - {package: Core, product: InsightCore}
       - target: S3Finder
       - target: S3FinderUI
     settings:

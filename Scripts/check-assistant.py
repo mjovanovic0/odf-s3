@@ -87,8 +87,15 @@ try:
     whole = "".join(parts)
     check("Reads a large object in parts", len(parts) > 5 and len(whole.encode()) == info["size"] and "INFO request 39999 " in whole, (len(parts), info))
     check("Keeps characters that are not ASCII", app.call("read_object", bucket="build-artifacts", key="names/Žuta mapa/čšž + 100% & a=b?.txt")[1] == "Žuto\n")
-    for key in ("previews/firmware.bin", "previews/gradient.png", "previews/no-extension", "previews/server.log.gz", "previews/packed.json", "previews/site.zip"):
+    for key in ("previews/firmware.bin", "previews/gradient.png", "previews/no-extension", "releases/2026/platform-api.tar.gz", "previews/site.zip"):
         check(f"Does not read {key}", app.call("read_object", bucket="build-artifacts", key=key)[0] == "This object is not text. Only its details are available.")
+
+    parts, offset = [], 0
+    while offset is not None:
+        info, text = app.call("read_object", bucket="build-artifacts", key="previews/server.log.gz", offset=offset)
+        parts.append(text)
+        offset = info.get("next_offset")
+    check("Unpacks a .gz log", "".join(parts) == whole and json.loads(app.call("read_object", bucket="build-artifacts", key="previews/packed.json")[1])["commit"] == "4fa81c2", len(parts))
 
     for name, needle, arguments in [("Explains a missing object", "no longer exists", dict(bucket="build-artifacts", key="none")),
                                     ("Explains rejected keys", "did not accept these keys", dict(bucket="empty", key="a")),

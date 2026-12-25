@@ -58,6 +58,7 @@ struct MainWindow: View {
             }
         }
         .onChange(of: app.transfers.lastChange) { if let change = app.transfers.lastChange { browser.contentsChanged(change) } }
+        .onChange(of: app.follows.lastChange) { if let change = app.follows.lastChange { browser.contentsChanged(change) } }
         // A link from Finder uses a window that is open.
         .handlesExternalEvents(preferring: ["show"], allowing: ["show"])
         .onOpenURL { if let link = AppLink($0) { browser.show(link) } }
@@ -154,6 +155,14 @@ struct BrowserView: View {
         VStack(alignment: .leading, spacing: 0) {
             if let connection = browser.connection {
                 PageHeader(browser: browser, connection: connection)
+                if browser.bucket != nil {
+                    HStack {
+                        PageTabs(browser: browser)
+                        Spacer()
+                        if let follow = browser.followed { FollowLabel(follow: follow) }
+                    }
+                    .padding(.horizontal, 20)
+                }
                 Divider()
             }
             content.frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -183,7 +192,11 @@ struct BrowserView: View {
 
     @ViewBuilder private var content: some View {
         if let connection = browser.connection {
-            if browser.style == .columns, !browser.ancestors.isEmpty || !showsState {
+            if browser.page == .overview, let bucket = browser.bucket {
+                OverviewView(browser: browser, model: app.scan(of: bucket, connection))
+            } else if browser.page == .versions, let bucket = browser.bucket {
+                VersionsView(browser: browser, connection: connection, bucket: bucket, prefix: browser.prefix)
+            } else if browser.style == .columns, !browser.ancestors.isEmpty || !showsState {
                 list(connection)
             } else if showsState {
                 state(connection)
@@ -334,16 +347,18 @@ struct PageHeader: View {
                     Color.clear.frame(width: 0, height: 1)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                Picker("View", selection: $browser.style) {
-                    ForEach(ViewStyle.allCases) { Image(systemName: $0.symbol).accessibilityLabel($0.title).tag($0) }
+                if browser.page == .objects {
+                    Picker("View", selection: $browser.style) {
+                        ForEach(ViewStyle.allCases) { Image(systemName: $0.symbol).accessibilityLabel($0.title).tag($0) }
+                    }
+                    .pickerStyle(.segmented).labelsHidden().fixedSize().help("Choose how to show the objects")
+                    Button("Download") { browser.download() }.disabled(!browser.hasChosenRows).help("Download the selected objects and folders").fixedSize()
                 }
-                .pickerStyle(.segmented).labelsHidden().fixedSize().help("Choose how to show the objects")
-                Button("Download") { browser.download() }.disabled(!browser.hasChosenRows).help("Download the selected objects and folders").fixedSize()
                 Button("Upload") { browser.chooseUpload() }.buttonStyle(PFButtonStyle(isPrimary: true)).disabled(browser.bucket == nil)
                     .help("Upload files and folders to the open folder").fixedSize()
             }
         }
-        .padding(.horizontal, 20).padding(.vertical, 14)
+        .padding(.horizontal, 20).padding(.top, 14).padding(.bottom, browser.bucket == nil ? 14 : 6)
     }
 }
 
@@ -370,7 +385,10 @@ struct Breadcrumbs: View {
                 ForEach(Array(parts.enumerated()), id: \.offset) { index, part in
                     Image(systemName: "chevron.right").font(.system(size: 8, weight: .semibold)).foregroundStyle(Color(nsColor: PF.icon)).accessibilityHidden(true)
                     if index == parts.count - 1 { Text(part.name) } else {
-                        Button { browser.go(to: part.bucket, prefix: part.prefix) } label: { Text(part.name).foregroundStyle(Color(nsColor: PF.link)) }.buttonStyle(.plain).pointerStyle(.link)
+                        Button {
+                            browser.go(to: part.bucket, prefix: part.prefix)
+                            if browser.page == .overview { browser.page = .objects }
+                        } label: { Text(part.name).foregroundStyle(Color(nsColor: PF.link)) }.buttonStyle(.plain).pointerStyle(.link)
                     }
                 }
             }

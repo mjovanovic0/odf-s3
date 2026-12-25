@@ -1,5 +1,6 @@
 import S3Core
 import SwiftUI
+import UserNotifications
 
 @main
 enum Main {
@@ -42,6 +43,8 @@ struct ODFS3App: App {
 @MainActor final class AppDelegate: NSObject, NSApplicationDelegate {
     var transfers: Transfers?
 
+    func applicationDidFinishLaunching(_ notification: Notification) { UNUserNotificationCenter.current().delegate = NotificationHandler.shared }
+
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard let transfers, transfers.isRunning else { return .terminateNow }
         Task {
@@ -68,6 +71,10 @@ struct BrowserCommands: Commands {
             Button("Edit Tags…") { browser?.editTags() }.keyboardShortcut("t", modifiers: [.command, .option]).disabled(browser?.selection.count != 1 || browser?.selectedObjects.count != 1)
             Button("Delete…") { browser?.delete() }.keyboardShortcut(.delete).disabled(browser?.hasChosenRows != true)
         }
+        CommandGroup(after: .textEditing) {
+            Button("Search in Objects…") { browser?.searchObjects() }.keyboardShortcut("f", modifiers: [.command, .shift]).disabled(browser?.bucket == nil)
+            Button("Compare Folder…") { browser?.compareFolder() }.disabled(browser?.bucket == nil)
+        }
         CommandGroup(before: .sidebar) {
             Picker("View", selection: Binding(get: { browser?.style ?? .list }, set: { browser?.style = $0 })) {
                 ForEach(Array(ViewStyle.allCases.enumerated()), id: \.element) { index, style in
@@ -76,6 +83,7 @@ struct BrowserCommands: Commands {
             }
             .pickerStyle(.inline).labelsHidden().disabled(browser == nil)
             Button("Reload") { browser?.load() }.keyboardShortcut("r").disabled(browser?.connection == nil)
+            Button(browser?.followed == nil ? "Follow Folder" : "Stop Following") { browser?.toggleFollow() }.disabled(browser?.bucket == nil)
             Button("Enclosing Folder") { browser?.goUp() }.keyboardShortcut(.upArrow).disabled(browser?.canGoUp != true)
             Divider()
             Button(browser?.showsInspector == true ? "Hide Inspector" : "Show Inspector") { browser?.showsInspector.toggle() }
@@ -88,6 +96,8 @@ struct BrowserCommands: Commands {
 }
 
 #if DEBUG
+@MainActor @Observable final class Observed<Value> { var value: Value; init(_ value: Value) { self.value = value } }
+
 /// Set by `Scripts/demo.sh`, as options separated by "|". AppKit would take plain arguments for files to open.
 ///
 /// `--demo PORT` uses made-up connections. `--show CONNECTION [BUCKET [PREFIX]]`, `--select KEY`, `--filter TEXT`, `--preview`,
@@ -97,6 +107,9 @@ struct BrowserCommands: Commands {
 /// `--upload PATH...` with `--answer new|replace|cancel`, `--delete` with `--type TEXT` and `--confirm`, `--tags` with `--tag KEY VALUE` and `--save-tags [mine|theirs]`,
 /// `--failures`, `--retry`, `--cancel`, `--close`, `--drag` and `--quit` go through changing data.
 /// `--settings assistants` with `--assistants on|off` and `--expand` shows what assistants can read, and `--log-folder FOLDER` has their requests.
+/// `--versions POSITION [KEY...] [--ask]`, `--restore KEY`, `--compare CONNECTION BUCKET [PREFIX]` with `--copy` and `--diff KEY`, and `--follow` go through the other parts.
+/// `--size WIDTH HEIGHT` changes the window.
+/// `--page overview` opens a tab, `--scan [FOLDER...]` fills it, and `--search TEXT [--line NUMBER]` searches in the open folder.
 /// With `--control FILE`, options written to that file are carried out while the app runs.
 /// Puts a stand-in server in Finder, or takes it out again: "PORT|BUCKET", "PORT|BUCKET|wrong" or "remove". Then the app quits.
 @MainActor enum FinderTest {
@@ -127,6 +140,10 @@ struct BrowserCommands: Commands {
     static var logFolder: String? { Options(start)["--log-folder"]?.first }
     static var kubeconfig: String? { Options(start)["--kubeconfig"]?.first }
     static weak var adding: AddClusterModel?
+
+    struct VersionsState: Equatable { var position: Double, selection: Set<String>, asks: Bool }
+    static let versionsState = Observed<VersionsState?>(nil)
+    static var versions: VersionsState? { versionsState.value }
 
     struct Options {
         private var values: [String: [String]] = [:]
@@ -232,6 +249,49 @@ struct BrowserCommands: Commands {
             for _ in 0..<400 where browser.hasMore {
                 for window in NSApp.windows { scrollToEnd(window.contentView) }
                 try? await Task.sleep(for: .milliseconds(30))
+            }
+        }
+        if let size = options["--size"]?.compactMap(Double.init), size.count == 2 {
+            NSApp.windows.first { $0.isVisible && $0.canBecomeMain }?.setFrame(NSRect(x: 60, y: 120, width: size[0], height: size[1]), display: true)
+        }
+        if let page = options["--page"]?.first.flatMap(BrowserModel.Page.init) { browser.page = page }
+        if options["--scan"] != nil, let connection = browser.connection, let bucket = browser.bucket {
+            let scan = browser.app.scan(of: bucket, connection)
+            scan.start(browser.app)
+            while scan.isRunning { try? await Task.sleep(for: .milliseconds(20)) }
+            scan.path = options["--scan"] ?? []
+        }
+        if let state = options["--versions"], let position = state.first.flatMap(Double.init) {
+            try? await Task.sleep(for: .seconds(1))
+            versionsState.value = VersionsState(position: position, selection: Set(state.dropFirst()), asks: options["--ask"] != nil)
+        }
+        if options["--restore"] != nil, let target = browser.uploadTarget {
+            let found = Shared<[S3Version]>([])
+            try? await target.service.listVersions(bucket: target.bucket, prefix: target.prefix) { page in found.change { $0 += page } }
+            let old = found.value.filter { options["--restore"]!.contains($0.key) && !$0.isDeletion && !$0.isLatest }.prefix(1)
+            browser.app.transfers.restore(Array(old), from: ChosenRows(connection: target.connection, service: target.service, bucket: target.bucket, prefix: target.prefix, objects: [], folders: []))
+        }
+        if let other = options["--compare"], other.count > 1, let left = browser.uploadTarget, let connection = browser.app.groups.flatMap(\.connections).first(where: { $0.name == other[0] }), let service = try? browser.app.service(connection) {
+            let prefix = other.count > 2 ? other[2] : ""
+            let right = ComparePlace(.init(connection: connection, service: service, bucket: other[1], prefix: prefix), prefix: prefix), model = CompareModel(ComparePlace(left, prefix: left.prefix))
+            ToolWindow.show("Compare", size: NSSize(width: 860, height: 560), app: browser.app) { CompareView(model: model) }
+            model.compare(with: right)
+            while case .loading = model.state { try? await Task.sleep(for: .milliseconds(20)) }
+            if options["--copy"] != nil, case .loaded(let result) = model.state { browser.app.transfers.copy(result.items.filter { $0.state == .onlyLeft }.compactMap(\.left), from: model.left, to: right) }
+            if let key = options["--diff"]?.first { DiffView.open(model.left.location(key), right.location(key), app: browser.app) }
+        } else if options["--compare"] != nil { browser.compareFolder() }
+        if options["--follow"] != nil {
+            (browser.app.follows.interval, browser.app.follows.notifies) = (.seconds(1), false)
+            browser.toggleFollow()
+        }
+        if let text = options["--search"]?.first, let target = browser.uploadTarget {
+            let model = SearchModel(target, prefix: target.prefix)
+            model.text = text
+            ToolWindow.show("Search in \(target.prefix)", app: browser.app) { SearchView(model: model, browser: browser) }
+            model.start()
+            while model.isActive { try? await Task.sleep(for: .milliseconds(20)) }
+            if let line = options["--line"]?.first.flatMap(Int.init), let first = model.found.first(where: { $0.matches.contains { $0.line == line } }) {
+                PreviewPanel.shared.show(ObjectLocation(connection: target.connection, bucket: target.bucket, key: first.id), in: browser, line: line)
             }
         }
         if options["--more"] != nil { browser.loadMore() }

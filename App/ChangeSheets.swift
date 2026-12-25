@@ -402,6 +402,8 @@ struct FailuresSheet: View {
         case .upload: "To \(transfer.place). The app uploaded \(transfer.done.formatted()) of \(transfer.total.formatted())."
         case .delete: "From \(transfer.place). The app deleted \(transfer.done.formatted()) of \(transfer.total.formatted())."
         case .download: "From \(transfer.place). The app downloaded \(transfer.done.formatted()) of \(transfer.total.formatted())."
+        case .copy: "To \(transfer.place). The app copied \(transfer.done.formatted()) of \(transfer.total.formatted())."
+        case .restore: "In \(transfer.place). The app restored \(transfer.done.formatted()) of \(transfer.total.formatted())."
         }
     }
 

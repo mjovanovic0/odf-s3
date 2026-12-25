@@ -14,10 +14,17 @@ A native macOS app for S3. It works with any S3 server and shows your buckets in
 - **Finder.** Your buckets are in the Finder sidebar, under Locations. Each cluster is a folder with its buckets in it. This also works when the app is closed.
 - **Preview.** Press Space to see an object. The app formats JSON, YAML, XML, TOML, Markdown and CSV. It also shows logs, images, PDF files and the contents of archives.
 - **Changes.** Upload, download, delete and edit tags. The app asks before it deletes or replaces an object.
+- **Overview.** See the size of a bucket, and a map of the folders that use the space.
+- **Search.** Find a text in all files of a folder, also in `.gz` logs.
+- **Compare.** See the differences between two folders, also on two servers. Copy the objects that are missing.
+- **Versions.** See a folder as it was at an earlier time, and restore old versions.
+- **Follow.** Get a notification when a folder has new objects.
 - **AI assistants.** Claude Code and other assistants can read the buckets that you select. This is off until you turn it on.
 - **Request log.** See each S3 request, and copy it as an AWS CLI command without the keys.
 
 ![The preview window with a formatted YAML file](docs/images/preview.png)
+
+![The overview of a bucket, with its size and a map of its folders](docs/images/overview.png)
 
 ## Safety
 
