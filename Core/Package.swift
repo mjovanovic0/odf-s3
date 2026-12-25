@@ -9,6 +9,7 @@ let package = Package(
         .library(name: "KubeCore", targets: ["KubeCore"]),
         .library(name: "PreviewCore", targets: ["PreviewCore"]),
         .library(name: "FinderCore", targets: ["FinderCore"]),
+        .library(name: "AssistantCore", targets: ["AssistantCore"]),
     ],
     dependencies: [
         .package(url: "https://github.com/awslabs/aws-sdk-swift", exact: "1.8.55"),
@@ -24,9 +25,12 @@ let package = Package(
         .target(name: "PreviewCore", dependencies: [.product(name: "Yams", package: "Yams")]),
         // What Finder knows about buckets, and how changes go both ways. Knows nothing about File Provider.
         .target(name: "FinderCore", dependencies: ["S3Core"]),
+        // Lets AI assistants read the chosen buckets, through the Model Context Protocol. Reads only.
+        .target(name: "AssistantCore", dependencies: ["S3Core", "PreviewCore"]),
         // Runs checks against real servers from the command line.
         .executableTarget(name: "Checks", dependencies: ["S3Core", "KubeCore", "FinderCore"]),
         .testTarget(name: "FinderCoreTests", dependencies: ["FinderCore"]),
+        .testTarget(name: "AssistantCoreTests", dependencies: ["AssistantCore"]),
         .testTarget(name: "S3CoreTests", dependencies: ["S3Core"]),
         .testTarget(name: "KubeCoreTests", dependencies: ["KubeCore"]),
         .testTarget(name: "PreviewCoreTests", dependencies: ["PreviewCore"]),

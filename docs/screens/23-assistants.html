@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Assistants</title>
+<meta name="viewport" content="width=device-width">
+<style>
+:root{--ink:#1d1d1f;--soft:#6e6e73;--line:#dcdce0;--fill:#f4f4f6;--accent:#0a7aff;--red:#d70015;--sheet:#fff;--page:#e9e9ec;--redfill:#fdeaea}
+@media(prefers-color-scheme:dark){:root{--ink:#f2f2f4;--soft:#a1a1a8;--line:#3d3d42;--fill:#2c2c30;--sheet:#1f1f22;--page:#121214;--red:#ff6961;--redfill:#3c2022}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--ink);font:13px/19px -apple-system,system-ui,sans-serif;padding:36px}
+main{max-width:1240px;margin:auto}
+h1{font-size:26px;line-height:32px;margin:0 0 6px}h2{font-size:17px;line-height:24px;margin:40px 0 4px}
+.why{color:var(--soft);max-width:760px;margin:0 0 16px}
+.row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px;align-items:start}
+.wide{grid-column:1/-1}
+figure{margin:0;min-width:0}figcaption{color:var(--soft);margin:0 0 7px 2px}
+.sheet{background:var(--sheet);border-radius:14px;padding:22px;box-shadow:0 0 0 1px var(--line),0 10px 30px #0002}
+.sheet h3{font-size:16px;line-height:22px;margin:0 0 6px}.sheet p{margin:0 0 12px}
+.soft{color:var(--soft)}.red{color:var(--red)}.mono{font:12px/18px ui-monospace,Menlo,monospace}
+.box{background:var(--fill);border-radius:8px;padding:10px 12px;margin:0 0 12px}
+.warn{background:var(--redfill)}
+.btns{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:16px}
+.b{background:var(--fill);border-radius:7px;padding:4px 13px;box-shadow:inset 0 0 0 1px var(--line);white-space:nowrap}
+.b.d{background:var(--accent);color:#fff;box-shadow:none}.b.r{color:var(--red)}.b.off{opacity:.4}
+.f{background:var(--sheet);border-radius:6px;box-shadow:inset 0 0 0 1px var(--line);padding:4px 9px;width:100%}
+.f.on{box-shadow:inset 0 0 0 1px var(--accent),0 0 0 3px #0a7aff44}
+table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);font-weight:400}th{color:var(--soft);font-size:12px}td.n{text-align:right;white-space:nowrap}
+.list{border-radius:8px;box-shadow:inset 0 0 0 1px var(--line);margin:0 0 12px;overflow:hidden}.list tr:last-child td{border:0}
+.t{display:flex;align-items:center;gap:12px;padding:9px 14px;border-top:1px solid var(--line)}.t:first-child{border:0}
+.t .g{flex:1;min-width:0}.bar{height:5px;border-radius:3px;background:var(--line);flex:1;min-width:80px}.bar i{display:block;height:5px;border-radius:3px;background:var(--accent)}
+.pad0{padding:0;overflow:hidden}
+.win{height:300px;display:flex;flex-direction:column}.tool{display:flex;gap:8px;align-items:center;padding:11px 14px;border-bottom:1px solid var(--line)}
+.drop{flex:1;margin:10px;border-radius:10px;box-shadow:inset 0 0 0 3px var(--accent);background:#0a7aff14;display:grid;place-content:center;text-align:center}
+.menu{width:230px;padding:6px}.menu div{padding:4px 12px;border-radius:6px}.menu hr{border:0;border-top:1px solid var(--line);margin:5px 12px}.hl{background:var(--accent);color:#fff!important}
+.tabs{display:flex;justify-content:center;gap:26px;padding:12px;border-bottom:1px solid var(--line);color:var(--soft)}.tabs b{color:var(--accent)}
+.body{padding:20px 22px}.sw{display:flex;align-items:center;gap:10px;margin:0 0 6px}.sw .g{flex:1}
+.s{width:34px;height:20px;border-radius:10px;background:var(--line);position:relative;flex:none}.s:after{content:"";position:absolute;width:16px;height:16px;border-radius:8px;background:#fff;left:2px;top:2px}.s.on{background:var(--accent)}.s.on:after{left:16px}
+.c{display:inline-block;width:14px;height:14px;border-radius:4px;box-shadow:inset 0 0 0 1px var(--soft);vertical-align:-2px;margin-right:8px}.c.on{background:var(--accent);box-shadow:none}.c.on:after{content:"✓";color:#fff;font:bold 11px/14px system-ui;display:block;text-align:center}
+.in{padding-left:30px!important}.tag{background:var(--fill);border-radius:9px;padding:1px 8px;font-size:12px;white-space:nowrap}
+@media(max-width:800px){body{padding:16px}.row{grid-template-columns:minmax(0,1fr)}}
+</style></head><body><main>
+<h1>Assistants</h1>
+<p class="why">Agreed on 25 December 2026. An AI assistant on this Mac can read the buckets that you choose. It uses the Model Context Protocol (MCP). All names and numbers are made up.</p>
+
+<h2>1. Settings</h2>
+<p class="why">A new tab. The switch is off at first, and no bucket is selected. A change works immediately, also for an assistant that is already open.</p>
+<div class="row">
+<figure><figcaption>Off, as after the installation</figcaption><div class="sheet pad0"><div class="tabs"><span>General</span><span>Connections</span><span>Clusters</span><span>Finder</span><b>Assistants</b></div><div class="body">
+<div class="sw"><span class="s"></span><b class="g">Let AI assistants read my buckets</b></div>
+<p class="soft">Assistants on this Mac can list and read objects in the buckets that you select. They cannot change or delete objects. They do not get your keys.</p>
+</div></div></figure>
+<figure><figcaption>On, with two buckets selected</figcaption><div class="sheet pad0"><div class="tabs"><span>General</span><span>Connections</span><span>Clusters</span><span>Finder</span><b>Assistants</b></div><div class="body">
+<div class="sw"><span class="s on"></span><b class="g">Let AI assistants read my buckets</b></div>
+<p class="soft">Assistants on this Mac can list and read objects in the buckets that you select. They cannot change or delete objects. They do not get your keys.</p>
+<div class="box warn"><b>Data can leave this Mac.</b> Most assistants send what they read to their AI provider. Each program on this Mac can read the selected buckets in this way.</div>
+<div class="list"><table>
+<tr><th>cluster-a</th></tr>
+<tr><td class="in"><span class="c on"></span>build-artifacts</td></tr>
+<tr><td class="in"><span class="c"></span>customer-exports</td></tr>
+<tr><td class="in soft">▸ MCG, all buckets</td></tr>
+<tr><th>Other</th></tr>
+<tr><td class="in"><span class="c on"></span>test-reports</td></tr></table></div>
+<div class="btns" style="justify-content:flex-start"><span class="b">Copy command for Claude Code</span><span class="b">Copy settings for other apps</span></div>
+</div></div></figure>
+<figure class="wide"><figcaption>A connection that opens all buckets. You open it and select each bucket. A new bucket is never selected automatically.</figcaption><div class="sheet">
+<div class="list" style="margin:0"><table>
+<tr><td>▾ MCG, all buckets</td><td class="n soft">1 of 3 selected</td></tr>
+<tr><td class="in"><span class="c on"></span>pipeline-logs</td><td></td></tr>
+<tr><td class="in"><span class="c"></span>database-backups</td><td></td></tr>
+<tr><td class="in"><span class="c"></span>registry-storage</td><td></td></tr></table></div></div></figure>
+</div>
+
+<h2>2. What an assistant can do</h2>
+<p class="why">Four tools, and all of them only read. There is no tool for upload, delete, tags or clusters.</p>
+<div class="sheet"><div class="list" style="margin:0"><table>
+<tr><th>Tool</th><th>What it gives</th><th>Limit</th></tr>
+<tr><td class="mono">list_buckets</td><td>The selected buckets, with their cluster</td><td>No keys and no other buckets</td></tr>
+<tr><td class="mono">list_objects</td><td>Folders and objects below a prefix</td><td>200 for each call, then the next page</td></tr>
+<tr><td class="mono">object_details</td><td>Size, date, type and metadata</td><td>One object</td></tr>
+<tr><td class="mono">read_object</td><td>The text of an object, from a given position</td><td>256 KB for each call, and only text</td></tr></table></div></div>
+
+<h2>3. Request log</h2>
+<p class="why">The log shows what the assistants read. The app keeps the last 1,000 requests of assistants on this Mac. If you turn off the switch, it deletes them.</p>
+<div class="sheet"><div class="list" style="margin:0"><table>
+<tr><th>Time</th><th>From</th><th>Request</th><th>Answer</th></tr>
+<tr><td>14:02:11</td><td><span class="tag">Assistant</span></td><td class="mono">list-objects-v2 build-artifacts releases/2026/</td><td>200 OK</td></tr>
+<tr><td>14:02:13</td><td><span class="tag">Assistant</span></td><td class="mono">get-object build-artifacts releases/2026/manifest.json</td><td>200 OK</td></tr>
+<tr><td>14:03:40</td><td><span class="tag">App</span></td><td class="mono">head-object test-reports nightly/summary.json</td><td>200 OK</td></tr></table></div></div>
+
+<h2>4. When something is wrong</h2>
+<p class="why">The assistant gets a short text that it can show you.</p>
+<div class="sheet"><div class="list" style="margin:0"><table>
+<tr><th>Cause</th><th>Text for the assistant</th></tr>
+<tr><td>The switch is off</td><td>Access for assistants is off. The user can turn it on in ODF S3, in Settings &gt; Assistants.</td></tr>
+<tr><td>The bucket is not selected</td><td>The user did not select this bucket for assistants.</td></tr>
+<tr><td>The certificate is not trusted</td><td>macOS does not trust the certificate of this server. The user must open the bucket in ODF S3 and select “Always trust”.</td></tr>
+<tr><td>The object is not text</td><td>This object is not text. Only its details are available.</td></tr></table></div></div>
+</main></body></html>

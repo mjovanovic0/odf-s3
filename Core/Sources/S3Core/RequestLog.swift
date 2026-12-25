@@ -4,7 +4,7 @@ import Foundation
 public typealias RequestLog = @Sendable (RequestLogEntry) -> Void
 
 /// The S3 operation a request belongs to. Set around each SDK call, and read where the request is sent.
-public struct S3Call: Sendable, Equatable {
+public struct S3Call: Codable, Sendable, Equatable {
     @TaskLocal static var current: S3Call?
 
     public var operation: String
@@ -17,8 +17,8 @@ public struct S3Call: Sendable, Equatable {
 
 /// One request. Built from the operation's own values, never from headers or the signed URL,
 /// so it can't hold a key or a signature.
-public struct RequestLogEntry: Sendable, Identifiable, Equatable {
-    public let id = UUID()
+public struct RequestLogEntry: Codable, Sendable, Identifiable, Equatable {
+    public private(set) var id = UUID()
     public var date: Date
     public var duration: Duration
     public var connection: String
@@ -28,6 +28,7 @@ public struct RequestLogEntry: Sendable, Identifiable, Equatable {
     public var status: Int?
     /// Set when no answer arrived.
     public var failure: String?
+    public var isFromAssistant = false
 
     public var isError: Bool { failure.map { $0 != Self.cancelled } ?? false || (status ?? 0) >= 400 }
 

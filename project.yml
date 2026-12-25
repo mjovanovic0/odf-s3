@@ -27,6 +27,7 @@ targets:
       - {package: Core, product: KubeCore}
       - {package: Core, product: PreviewCore}
       - {package: Core, product: FinderCore}
+      - {package: Core, product: AssistantCore}
       - target: S3Finder
       - target: S3FinderUI
     settings:

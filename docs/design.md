@@ -17,6 +17,7 @@ With version 1, a user only needs a kubeconfig. They can then use each ODF bucke
 - Preview files with the space bar, as in Finder
 - Show the saved buckets in Finder, under Locations
 - Upload, delete and edit tags
+- Let AI assistants on this Mac read the buckets that the user selects
 - Open a bucket by name when the key cannot list buckets
 - Designed error, empty and loading states on every screen
 - Warnings for self-signed, expired and mismatched certificates, with the option to accept them
@@ -117,7 +118,7 @@ The window opens with only two parts: the sidebar and the object list. The inspe
 - **Right-click menu.** Preview, Download, Copy key, Copy S3 URI, Edit tags and Delete.
 - **Object list.** Folders come from key prefixes. Pages load as the user scrolls, so a bucket with millions of keys opens as fast as a small one.
 - **Inspector.** Metadata, size, ETag, storage class and a small preview.
-- **Request log.** Operation, status, duration and error for each call, with a **Copy as AWS CLI** action that leaves the keys out.
+- **Request log.** Operation, status, duration and error for each call, with a **Copy as AWS CLI** action that leaves the keys out. It also shows if the app or an assistant sent the request.
 
 A new connection opens as a sheet over the main window. For a manual one, this is a form. For a cluster, the user picks contexts and then buckets.
 
@@ -164,6 +165,26 @@ Files opened through Finder stay on the Mac as local copies until macOS or the u
 
 The app and its extensions are signed with one Apple Developer account. The shared Keychain group belongs to that account. So after a move to another account the user must add the connections again.
 
+## Assistants
+
+An AI assistant on this Mac can list and read objects. For this, the app is also a server for the [Model Context Protocol](https://modelcontextprotocol.io) (MCP). The screens are in `docs/screens/23-assistants.html`.
+
+- **Off at first.** The user turns it on in Settings and selects each bucket. A new bucket is never selected automatically. A change works immediately, also for an assistant that is already open.
+- **Only reading.** There are four tools: list buckets, list objects, object details and read object. No tool changes anything, and no tool uses a cluster.
+- **Limits.** A listing gives 200 rows for each call. A read gives 256 KB of text for each call. The assistant cannot read objects that are not text.
+- **No keys.** The app signs each request itself. The assistant gets only the answer.
+- **Certificates.** As in Finder, the app cannot ask the user. So the certificate must be one that macOS trusts or that the user marked "Always trust".
+- **Request log.** The app keeps the last 1,000 requests of assistants in a file on this Mac. It deletes the file when the user turns off the switch.
+
+The assistant starts the app with the option `--mcp`. Then the app has no windows and speaks only through standard input and output. It opens no port, and it ends with the assistant.
+
+There are two risks, and Settings shows both:
+
+- Most assistants send what they read to their AI provider.
+- Each program that the user runs can start the app in this way. It can then read the selected buckets.
+
+The list of selected buckets is in the Keychain. Other programs can write in the shared folder of the app, so a list there is not safe.
+
 ## Settings
 
 Settings opens with Cmd+, and holds everything the user sets once. Adding a connection is part of everyday work, so it starts in the main window. The **+** buttons in Settings open the same sheets.
@@ -174,6 +195,7 @@ Settings opens with Cmd+, and holds everything the user sets once. Adding a conn
 | Connections | Name, endpoint, keys, region, addressing, accepted certificate, test and remove |
 | Clusters | Kubeconfig file, context, finding more buckets, remove |
 | Finder | A switch that shows the buckets in Finder. Replaces the table in screen 09 |
+| Assistants | A switch for AI assistants, the buckets that they can read, and the text to set them up |
 
 ## Error, empty and loading states
 

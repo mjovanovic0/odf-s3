@@ -11,6 +11,7 @@ struct SettingsView: View {
             Tab("Connections", systemImage: "link", value: AppModel.SettingsTab.connections) { ConnectionSettings().patternFly().background(Felt()) }
             Tab("Clusters", systemImage: "cube", value: AppModel.SettingsTab.clusters) { ClusterSettings().patternFly().background(Felt()) }
             Tab("Finder", systemImage: "folder", value: AppModel.SettingsTab.finder) { FinderSettings().patternFly().glassCard().padding(16).background(Felt()) }
+            Tab("Assistants", systemImage: "sparkles", value: AppModel.SettingsTab.assistants) { AssistantSettings().patternFly().glassCard().padding(16).background(Felt()) }
         }
         .scrollContentBackground(.hidden)
         .frame(width: 780, height: 520)

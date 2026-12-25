@@ -37,11 +37,12 @@ Suggested structure:
 | `KubeCore` (Swift package) | Kubeconfig parsing, Kubernetes calls, ODF discovery, Route mapping |
 | `PreviewCore` (Swift package) | File type detection, formatting, colours, folding, CSV, archives. Knows nothing about S3. |
 | `FinderCore` (Swift package) | What Finder knows: a small database, finding changes, carrying out edits. Knows nothing about File Provider. |
-| `ODF S3` (app) | Windows, sheets, Settings, previews |
+| `AssistantCore` (Swift package) | The MCP server for AI assistants: protocol, four tools that only read, their request log |
+| `ODF S3` (app) | Windows, sheets, Settings, previews. With `--mcp` it is the MCP server and has no windows. |
 | `S3Finder` (extension) | File Provider extension, using `S3Core` and `FinderCore` only |
 | `S3FinderUI` (extension) | Opens the app when the user clicks the button of an error in Finder |
 
-The four cores are modules of one package, `Core`, so the AWS SDK is built once.
+The five cores are modules of one package, `Core`, so the AWS SDK is built once.
 
 | Command | Does |
 | --- | --- |
@@ -49,6 +50,7 @@ The four cores are modules of one package, `Core`, so the AWS SDK is built once.
 | `Scripts/demo.sh` | Runs the app against a stand-in S3 server and OpenShift API with made-up data, without the Keychain |
 | `Scripts/check-copy.py` | Checks the text in the app and in the public documents against the rules below |
 | `Scripts/check-finder.sh` | Checks a location in Finder with the real system and a stand-in server. Uses the Keychain, and removes what it adds. Build first. |
+| `python3 -I Scripts/check-assistant.py` | Checks the app as an MCP server against stand-in servers. Build first. |
 | `cd Core && swift test` | Unit tests |
 | `Core/Scripts/check-browse.sh`, `check-discovery.sh`, `check-local.sh` | Checks against local servers. Run `swift build` in `Core` first. |
 | `Core/.build/debug/Checks discover KUBECONFIG CONTEXT` | Discovery on a real cluster, reading only the agreed Secret |
@@ -102,6 +104,7 @@ Stop after each one, show what works, and wait for the user before starting the 
 2. **Connect to OpenShift.** Kubeconfig contexts, several clusters, MCG and RGW discovery, Route mapping, permission errors.
 3. **Change data.** Upload, delete and tags, asking before a delete or an overwrite.
 4. **Join Finder.** Read-only first, then writing.
+5. **Assistants.** AI assistants read the selected buckets through MCP.
 
 Write unit tests for kubeconfig parsing, Route mapping, certificate decisions and file type detection. They need no cluster.
 
@@ -114,6 +117,7 @@ Write unit tests for kubeconfig parsing, Route mapping, certificate decisions an
 - Finder has one location, "ODF S3": cluster, then bucket, then folders. All saved buckets are in it, and changes are on. Connections added by hand are in "Other".
 - Finder asks before a delete. The delete warning of macOS stays on too.
 - Finder accepts only certificates that the user marked "Always trust", because nobody can be asked there.
+- Assistants only read, and only buckets that the user selected. The selection is in the Keychain, never in the shared folder, where any program can write.
 - A connection that opens several buckets shows them as the first level of the object list.
 - Git: commits on `master`, pushed to the public repository `mjovanovic0/odf-s3`. No branches, no pipelines for now.
 - Upload and delete tests run only in the bucket that `ODF_S3_TEST_BUCKET` names.

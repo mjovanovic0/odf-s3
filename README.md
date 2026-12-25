@@ -14,6 +14,7 @@ A native macOS app for S3. It works with any S3 server and shows your buckets in
 - **Finder.** Your buckets are in the Finder sidebar, under Locations. Each cluster is a folder with its buckets in it. This also works when the app is closed.
 - **Preview.** Press Space to see an object. The app formats JSON, YAML, XML, TOML, Markdown and CSV. It also shows logs, images, PDF files and the contents of archives.
 - **Changes.** Upload, download, delete and edit tags. The app asks before it deletes or replaces an object.
+- **AI assistants.** Claude Code and other assistants can read the buckets that you select. This is off until you turn it on.
 - **Request log.** See each S3 request, and copy it as an AWS CLI command without the keys.
 
 ![The preview window with a formatted YAML file](docs/images/preview.png)
@@ -23,6 +24,7 @@ A native macOS app for S3. It works with any S3 server and shows your buckets in
 - The app only reads from a cluster. It never creates, changes or deletes anything there.
 - S3 keys are in the macOS Keychain. Cluster logins stay in your kubeconfig.
 - If a certificate is not trusted, the app sends nothing until you decide.
+- AI assistants can only read, and they do not get your keys. Most of them send what they read to their AI provider.
 - Changes in Finder also change S3. S3 has no Trash, so Finder asks before a delete.
 
 ## Status
@@ -70,6 +72,14 @@ To look at the app without a server, run `Scripts/demo.sh`. It uses made-up data
 3. For a cluster, choose a kubeconfig and its contexts. Then choose the buckets to add.
 
 To hide the buckets in Finder, open Settings and select **Finder**.
+
+## Use an AI assistant
+
+1. Open Settings and select **Assistants**.
+2. Turn on the switch, and select the buckets.
+3. Click **Copy command for Claude Code** and paste it in Terminal. For other apps, click **Copy settings for other apps**.
+
+Each program on your Mac can read the selected buckets in this way. Select only the buckets that you need.
 
 ## Documentation
 

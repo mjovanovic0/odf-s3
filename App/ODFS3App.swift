@@ -2,6 +2,13 @@ import S3Core
 import SwiftUI
 
 @main
+enum Main {
+    static func main() {
+        // An assistant starts the app this way. Then there are no windows and no Dock icon.
+        if CommandLine.arguments.contains("--mcp") { AssistantProcess.run() } else { ODFS3App.main() }
+    }
+}
+
 struct ODFS3App: App {
     @State private var model: AppModel
     @NSApplicationDelegateAdaptor private var delegate: AppDelegate
@@ -11,12 +18,11 @@ struct ODFS3App: App {
         TemporaryFiles.removeAll()
         #if DEBUG
         if let port = DemoScript.port {
-            _model = State(initialValue: AppModel(store: DemoStore(port: port)))
+            _model = State(initialValue: AppModel(store: DemoStore(port: port, logFolder: DemoScript.logFolder)))
             return
         }
         #endif
-        let group = Bundle.main.object(forInfoDictionaryKey: "KeychainGroup") as? String ?? ""
-        let model = AppModel(store: ConnectionStore(accessGroup: group))
+        let model = AppModel(store: ConnectionStore.shared)
         _model = State(initialValue: model)
         #if DEBUG
         FinderTest.run(model)
@@ -90,6 +96,7 @@ struct BrowserCommands: Commands {
 /// `--style NAME` picks a view. In Columns, `--pick LEVEL ID...` selects rows and `--focus LEVEL` moves the keyboard there. `--up` opens the enclosing folder.
 /// `--upload PATH...` with `--answer new|replace|cancel`, `--delete` with `--type TEXT` and `--confirm`, `--tags` with `--tag KEY VALUE` and `--save-tags [mine|theirs]`,
 /// `--failures`, `--retry`, `--cancel`, `--close`, `--drag` and `--quit` go through changing data.
+/// `--settings assistants` with `--assistants on|off` and `--expand` shows what assistants can read, and `--log-folder FOLDER` has their requests.
 /// With `--control FILE`, options written to that file are carried out while the app runs.
 /// Puts a stand-in server in Finder, or takes it out again: "PORT|BUCKET", "PORT|BUCKET|wrong" or "remove". Then the app quits.
 @MainActor enum FinderTest {
@@ -117,6 +124,7 @@ struct BrowserCommands: Commands {
     private static let start = ProcessInfo.processInfo.environment["ODF_S3_DEMO"] ?? ""
     static var port: Int? { Options(start)["--demo"]?.first.flatMap(Int.init) }
 
+    static var logFolder: String? { Options(start)["--log-folder"]?.first }
     static var kubeconfig: String? { Options(start)["--kubeconfig"]?.first }
     static weak var adding: AddClusterModel?
 
@@ -230,9 +238,23 @@ struct BrowserCommands: Commands {
         if options["--preview"] != nil { browser.preview() }
         if options["--keep"] == nil { browser.sheet = options["--sheet"]?.first.flatMap(BrowserModel.Sheet.init) }
         if let tab = options["--settings"]?.first {
-            browser.app.settingsTab = ["connections": .connections, "clusters": .clusters, "finder": .finder][tab] ?? .general
+            browser.app.settingsTab = ["connections": .connections, "clusters": .clusters, "finder": .finder, "assistants": .assistants][tab] ?? .general
             browser.app.editedConnection = browser.connectionID
             openSettings()
+        }
+        if let state = options["--assistants"]?.first { browser.app.changeAssistants { $0.isOn = state == "on" } }
+        if options["--expand"] != nil {
+            // Presses the real arrows, as a click does.
+            func views<V: NSView>(_ type: V.Type, in view: NSView?) -> [V] { ((view as? V).map { [$0] } ?? []) + (view?.subviews ?? []).flatMap { views(type, in: $0) } }
+            func lists() -> [NSOutlineView] { NSApp.windows.flatMap { views(NSOutlineView.self, in: $0.contentView) }.filter { $0.style != .sourceList } }
+            for _ in 0..<2 {
+                try? await Task.sleep(for: .seconds(1))
+                for list in lists() {
+                    list.scrollRowToVisible(list.numberOfRows - 1)
+                    list.layoutSubtreeIfNeeded()
+                    for arrow in views(NSButton.self, in: list) where arrow.identifier == NSOutlineView.disclosureButtonIdentifier && arrow.state == .off { arrow.performClick(nil) }
+                }
+            }
         }
         if let contexts = options["--contexts"] {
             try? await Task.sleep(for: .milliseconds(400))

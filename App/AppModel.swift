@@ -1,3 +1,4 @@
+import AssistantCore
 import CryptoKit
 import FileProvider
 import KubeCore
@@ -8,7 +9,7 @@ import SwiftUI
 /// What all windows share: saved connections, their S3 clients, the request log and transfers.
 @MainActor @Observable
 final class AppModel {
-    enum SettingsTab { case general, connections, clusters, finder }
+    enum SettingsTab { case general, connections, clusters, finder, assistants }
 
     private(set) var connections: [S3Connection] = []
     private(set) var storeProblem: String?
@@ -22,6 +23,10 @@ final class AppModel {
     /// Counts saved tags, so that inspectors read them again.
     var tagChanges = 0
     let finder = FinderLocations()
+    /// What AI assistants can read.
+    private(set) var assistants = AssistantAccess()
+    private(set) var assistantProblem: String?
+    private var assistantRequests: [RequestLogEntry] = []
 
     @ObservationIgnored private let store: any ConnectionStoring
     @ObservationIgnored private var services: [S3Connection.ID: S3Service] = [:]
@@ -29,9 +34,12 @@ final class AppModel {
     /// `AcceptedCertificates` can't be observed, so views that show it read this too.
     private var certificateChanges = 0
 
+    @ObservationIgnored private var assistantRequestsRead: Date?
+
     init(store: any ConnectionStoring) {
         self.store = store
         clusters = store.clusters
+        do { assistants = try store.assistantAccess() } catch { assistantProblem = "The Keychain did not open these settings. \(error.localizedDescription)" }
         reload()
     }
 
@@ -68,6 +76,7 @@ final class AppModel {
         try store.remove(id: connection.id)
         services[connection.id] = nil
         accepted[connection.id] = nil
+        changeAssistants { $0.forget(connection.id) }
         reload()
     }
 
@@ -135,6 +144,35 @@ final class AppModel {
         certificateChanges += 1
     }
 
+    // MARK: Assistants
+
+    /// An assistant reads this again for each request, so a change works immediately.
+    func changeAssistants(_ change: (inout AssistantAccess) -> Void) {
+        var new = assistants
+        change(&new)
+        guard new != assistants else { return }
+        do {
+            try store.save(new)
+            assistants = new
+            assistantProblem = nil
+            if !new.isOn {
+                try store.assistantLog?.removeAll()
+                (assistantRequests, assistantRequestsRead) = ([], nil)
+            }
+        } catch { assistantProblem = "The app did not save this change. \(error.localizedDescription)" }
+    }
+
+    /// Other processes write these requests, so the log looks for new ones while it is open.
+    func readAssistantRequests() {
+        guard let log = store.assistantLog else { return }
+        let modified = log.modified
+        guard modified != assistantRequestsRead else { return }
+        (assistantRequests, assistantRequestsRead) = (log.entries(), modified)
+    }
+
+    /// Newest first.
+    var allRequests: [RequestLogEntry] { assistantRequests.isEmpty ? log : (log + assistantRequests).sorted { $0.date > $1.date } }
+
     // MARK: Certificates
 
     func certificates(_ connection: S3Connection) -> AcceptedCertificates {
@@ -188,10 +226,21 @@ protocol ConnectionStoring {
     func save(_ connection: S3Connection) throws
     func remove(id: String) throws
     var clusters: [SavedCluster] { get nonmutating set }
+    func assistantAccess() throws -> AssistantAccess
+    func save(_ access: AssistantAccess) throws
+    var assistantLog: AssistantLog? { get }
 }
 
 /// Clusters hold no secrets, so they live in the app's preferences.
 extension ConnectionStore: ConnectionStoring {
+    /// The one that the app, the Finder extension and assistants share.
+    static var shared: ConnectionStore { ConnectionStore(accessGroup: Bundle.main.object(forInfoDictionaryKey: "KeychainGroup") as? String ?? "") }
+
+    var assistantLog: AssistantLog? {
+        (Bundle.main.object(forInfoDictionaryKey: "AppGroup") as? String)
+            .flatMap { FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: $0) }.map(AssistantLog.init)
+    }
+
     var clusters: [SavedCluster] {
         get { UserDefaults.standard.data(forKey: "clusters").flatMap { try? JSONDecoder().decode([SavedCluster].self, from: $0) } ?? [] }
         nonmutating set { UserDefaults.standard.set(try? JSONEncoder().encode(newValue), forKey: "clusters") }
@@ -226,8 +275,11 @@ struct SavedCluster: Codable, Identifiable, Equatable {
 final class DemoStore: ConnectionStoring {
     private var connections: [String: S3Connection] = [:]
     var clusters: [SavedCluster] = []
+    private var access = AssistantAccess(isOn: true)
+    let assistantLog: AssistantLog?
 
-    init(port: Int) {
+    init(port: Int, logFolder: String? = nil) {
+        assistantLog = logFolder.map { AssistantLog(folder: URL(filePath: $0)) }
         guard port > 0 else { return }
         func add(_ name: String, _ cluster: String?, key: String = "demo", bucket: String? = nil, _ address: String? = nil) {
             connections[name] = S3Connection(id: name, name: name, cluster: cluster, endpoint: URL(string: address ?? "http://localhost:\(port)")!,
@@ -244,7 +296,14 @@ final class DemoStore: ConnectionStoring {
         add("Clock", nil, key: "clock")
         add("Unreachable", nil, "https://localhost:1")
         add("MinIO lab", nil, "https://localhost:\(port + 1)")
+        for (name, bucket) in [("build-artifacts", "build-artifacts"), ("reports", "reports"), ("slow", "slow"), ("All buckets", "build-artifacts"),
+                               ("All buckets", "many-objects"), ("Rejected keys", "empty"), ("MinIO lab", "versioned")] {
+            access.set(bucket, of: connections[name]!, to: true)
+        }
     }
+
+    func assistantAccess() -> AssistantAccess { access }
+    func save(_ access: AssistantAccess) { self.access = access }
 
     func all() -> [S3Connection] { Array(connections.values) }
     func save(_ connection: S3Connection) { connections[connection.id] = connection }
